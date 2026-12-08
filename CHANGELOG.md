@@ -5,6 +5,39 @@ User-facing changes in each hiWBC release, newest first. The format follows
 release may change the API incompatibly; such changes are listed under
 "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.5] - 2026-12-08
+
+`BASE_POSE` behaves better when walking to a goal: a watchdog, standing when
+odometry drops out, turning toward a goal behind, and no restart right after
+arriving. Needs hiRobot 0.0.9 or later, as before.
+
+### Changed
+
+- **breaking**: `BASE_POSE` now stands when the goal is not resent for
+  `goto_timeout_s` (new layer option, default 1.0 s), with `command.done`
+  False. Before, a goal sent once was walked to until reached. Resend it each
+  step, as with `BASE_VELOCITY`, or set `goto_timeout_s: null` for the old
+  behavior.
+- When `base_position` stops arriving during a `BASE_POSE`, the robot now
+  stands instead of faulting and damping, and `BASE_POSE` leaves
+  `action_modes` until it comes back.
+- After arriving, a resent goal within 2× `pos_tol` and 2× `yaw_tol` of where
+  the robot stands keeps it standing with `done` True, instead of walking off
+  again for a few centimetres of drift.
+- The shipped `g1_sonic` config sets `goto: {pos_tol: 0.15, min_vy: 0.5}`:
+  SONIC drifts while standing, and barely steps sideways below about 0.35 m/s.
+
+### Added
+
+- `BASE_POSE` turns in place toward a goal farther than `turn_dist` (0.5 m)
+  and more than `turn_angle` (π/2) off the heading, until within `turn_until`
+  (0.3 rad), then walks forward; it no longer walks backwards to a far goal.
+- `goto` key `min_vy` (default 0): nearer than `turn_dist`, a mostly sideways
+  command slower than this is raised to it.
+- `get_status().extra["wbc"]` keys `goto_stop` (`"timeout"`,
+  `"no_base_position"` or `None`) and `turning`.
+- README links the companion projects (hiRobot, hiVLA, hiTool, hiAgent, hiApp).
+
 ## [0.0.4] - 2026-11-28
 
 Ready-made robot configs and controller descriptions for front ends such as
@@ -140,6 +173,7 @@ First public release. Needs hiRobot 0.0.3 or later.
   robot earlier through RoboJuDo); `sonic` matches NVIDIA's C++ deployment and
   `supermimic` matches supermimic_deploy.
 
+[0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.1...v0.0.2

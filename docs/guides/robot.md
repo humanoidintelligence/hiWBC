@@ -75,7 +75,8 @@ In the MuJoCo G1 this walks about 1.5 m forward and comes back to within about
   control tick); with `outer_hz: 10` each call runs five 50 Hz ticks. To let a
   `BASE_POSE` or `MOTION_CLIP` run to completion, send the same `Action` object
   again each step until `get_status().command.done`. A repeated `BASE_POSE` goal
-  just keeps walking toward it. A clip keeps playing only when it is the same
+  keeps walking toward it; once arrived, it stands unless the robot has drifted
+  off (see [§3](#3-commands)). A clip keeps playing only when it is the same
   `MotionClip` object that is playing; a new clip, even an identical one, starts
   from its first frame, and so does any clip sent after `done`. Stop sending once
   `done` is true.
@@ -133,7 +134,22 @@ Rules that apply to every mode:
 
 - **Timeout.** A `BASE_VELOCITY`, `CARTESIAN` or `MOTION_LATENT` command older than
   `timeout_s` (0.5 s) is dropped and the robot stands still. A caller has to keep
-  sending. `BASE_POSE` and `MOTION_CLIP` run until they finish.
+  sending. `MOTION_CLIP` runs until it finishes.
+- **`BASE_POSE`** walks toward the goal while it is resent at least every
+  `goto_timeout_s` (1.0 s); after that long without one the robot stands with
+  `command.done` False (`extra["wbc"]["goto_stop"]` = `"timeout"`). It also
+  stands, rather than damping, when `base_position` stops arriving on the way
+  (`goto_stop` = `"no_base_position"`); `BASE_POSE` leaves `action_modes` until
+  it comes back, which is checked every tick.
+  - Farther than `turn_dist` (0.5 m) from the goal with the goal more than
+    `turn_angle` (π/2) off the heading, the robot first turns in place toward it,
+    until within `turn_until` (0.3 rad), then walks forward. It does not walk
+    backwards to a far goal. Nearer than `turn_dist` it moves straight to the
+    goal, backwards or sideways if need be.
+  - Once arrived, a resent goal (the same or a new one) within 2× `pos_tol` and
+    2× `yaw_tol` of where the robot stands keeps it standing with `done` True;
+    farther, it walks again. A caller that computes its own error should allow
+    for this: with `done` True the robot can be up to 2× `pos_tol` from the goal.
 - **`hold()`** stands still in place. An idle caller calls it once, then lets
   time pass without sending (in simulation through hiRobot's idle step); it does
   not send a zero velocity, which is not standing for every controller
@@ -202,6 +218,8 @@ so its progress is `layer_skill_running`, not `command`.
 | `mode` | `idle`, `ramp`, `stand`, `command`, `goto`, `clip` or `behavior` |
 | `clip_time`, `clip_duration`, `clip_done` | Clip progress, or `None` |
 | `goal`, `arrived` | `BASE_POSE` target and whether it was reached |
+| `goto_stop` | Why the last `BASE_POSE` stood without arriving: `"timeout"`, `"no_base_position"`, or `None` |
+| `turning` | `BASE_POSE` is turning in place toward a goal behind the robot |
 | `ee_targets` | Hand poses SONIC is tracking right now (after the rate limit) |
 | `ticks` | Control ticks run |
 | `missed_ticks` | Ticks whose forward pass timed out (remote inference) or ran late (real time) |
@@ -220,14 +238,21 @@ so its progress is `layer_skill_running`, not `command`.
 | `forward_timeout_s`, `max_missed_ticks` | 0.015, 2 | A step longer than `forward_timeout_s` counts as missed; more than `max_missed_ticks` in a row damps. Wall-clock lateness is counted on a real robot only; remote timeouts always |
 | `stale_s` | 0.1 | Fault when the body's joint state (`obs.stamps["body"]`) is older than this at a tick, on the robot's clock. `None` turns it off |
 | `goto` | see below | `BASE_POSE` gains and limits |
+| `goto_timeout_s` | 1.0 | Stand when no new `BASE_POSE` arrives for this long while walking to the goal. `None` walks on until the goal is reached |
 | `cartesian_max_speed`, `cartesian_max_rate` | 0.5, 1.5 | `CARTESIAN` rate limit, m/s and rad/s |
 | `runtime`, `endpoint`, `remote_timeout_s` | `local` | [Remote inference](#8-remote-inference) |
 | other keys | | Profile options for `hiwbc.load` |
 
 `goto` keys: `kp_xy` 1.0 (m/s per m), `kp_yaw` 1.0 (rad/s per rad),
 `max_speed` 0.6 m/s, `max_yaw_rate` 0.6 rad/s, `pos_tol` 0.10 m,
-`yaw_tol` 0.15 rad. The error is turned into a body-frame velocity command
-each tick; inside both tolerances the robot stands.
+`yaw_tol` 0.15 rad, `turn_dist` 0.5 m, `turn_angle` π/2 rad, `turn_until`
+0.3 rad, `min_vy` 0 m/s. The error is turned into a body-frame velocity command
+each tick; inside both tolerances the robot stands. Nearer than `turn_dist`, a
+mostly sideways command slower than `min_vy` is raised to `min_vy` (0 turns this
+off). The shipped `g1_sonic` config sets `pos_tol` 0.15, because SONIC drifts
+while standing and does not settle inside 0.10 m, and `min_vy` 0.5, because
+SONIC barely steps sideways below about 0.35 m/s and the last few centimetres
+to a goal beside the robot would stall.
 
 ## 7. SONIC's locomotion planner
 

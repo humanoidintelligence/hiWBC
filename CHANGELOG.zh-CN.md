@@ -4,6 +4,31 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.5] - 2026-12-08
+
+`BASE_POSE` 走向目标时更稳：加了看门狗，里程计中断时站住，目标在身后时先转身，到达后不会马上重新走。
+和上一版一样需要 hiRobot 0.0.9 或更高版本。
+
+### 变更
+
+- **不兼容**：`BASE_POSE` 的目标超过 `goto_timeout_s`（新的 layer 选项，默认 1.0 s）没有重发时，机器人
+  站住，`command.done` 为 False。以前发一次目标就会一直走到为止。像 `BASE_VELOCITY` 一样每步重发，
+  或者设 `goto_timeout_s: null` 恢复以前的行为。
+- `BASE_POSE` 途中 `base_position` 不再到达时，机器人现在站住，而不是进入故障并阻尼；`BASE_POSE` 会从
+  `action_modes` 中去掉，直到 `base_position` 恢复。
+- 到达之后，重发的目标如果在机器人当前站位的 2× `pos_tol` 和 2× `yaw_tol` 以内，机器人继续站着，
+  `done` 为 True，不会因为几厘米的漂移又走起来。
+- 包里带的 `g1_sonic` 配置设了 `goto: {pos_tol: 0.15, min_vy: 0.5}`：SONIC 站立时会漂移，
+  低于约 0.35 m/s 时几乎不侧移。
+
+### 新增
+
+- 目标离机器人超过 `turn_dist`（0.5 m）且偏离朝向超过 `turn_angle`（π/2）时，`BASE_POSE` 先原地转向目标，
+  转到 `turn_until`（0.3 rad）以内再向前走；不再倒着走向远处的目标。
+- `goto` 的新键 `min_vy`（默认 0）：离目标不到 `turn_dist` 时，以侧移为主、又慢于它的命令会提到这个速度。
+- `get_status().extra["wbc"]` 新增 `goto_stop`（`"timeout"`、`"no_base_position"` 或 `None`）和 `turning`。
+- README 加了配套项目（hiRobot、hiVLA、hiTool、hiAgent、hiApp）的链接。
+
 ## [0.0.4] - 2026-11-28
 
 给 hiApp 这类前端用的现成机器人配置和控制器说明。需要 hiRobot 0.0.9 或更高版本。
@@ -102,6 +127,7 @@
 - 这个版本只在仿真里跑过。沿用 RoboJuDo 的控制器在 MuJoCo 里和 RoboJuDo 逐 tick 一致（这些 policy
   以前经 RoboJuDo 在真机上跑过）；`sonic` 和 NVIDIA 的 C++ 部署一致，`supermimic` 和 supermimic_deploy 一致。
 
+[0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.1...v0.0.2

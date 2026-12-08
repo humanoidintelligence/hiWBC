@@ -71,7 +71,7 @@ robot.disconnect()
 - **仿真**（内层机器人是仿真的）：只有调用 `send_action` 时时间才推进。每次调用运行一个外层周期
   （`outer_hz`，默认是一个控制周期）；`outer_hz: 10` 时每次调用运行五个 50 Hz 的 tick。要让
   `BASE_POSE` 或 `MOTION_CLIP` 运行到结束，就每步再发送同一个 `Action` 对象，直到
-  `get_status().command.done` 为真。重发同一个 `BASE_POSE` 目标就是继续朝它走。片段只有在重发
+  `get_status().command.done` 为真。重发同一个 `BASE_POSE` 目标就是继续朝它走；到达后机器人站住，除非它已经漂开（见 [§3](#3-命令)）。片段只有在重发
   正在播放的同一个 `MotionClip` 对象时才接着播；新建的片段即使内容相同也从第一帧开始，`done` 之后
   再发也从头播。`done` 为真后就停止发送。
 - **真机**：`connect()` 启动一个线程，以 `1 / control_dt` 运行控制器。`send_action` 只更新命令；
@@ -117,7 +117,17 @@ hiRobot 的 MuJoCo G1 是真实 G1 的配置加上一层 MuJoCo 覆盖，所以�
 适用于所有模式的规则：
 
 - **超时。** 超过 `timeout_s`（0.5 s）的 `BASE_VELOCITY`、`CARTESIAN` 或 `MOTION_LATENT` 命令会被
-  丢弃，机器人站住。调用方必须持续发送。`BASE_POSE` 和 `MOTION_CLIP` 运行到结束为止。
+  丢弃，机器人站住。调用方必须持续发送。`MOTION_CLIP` 运行到结束为止。
+- **`BASE_POSE`** 只要至少每 `goto_timeout_s`（1.0 s）重发一次，机器人就朝目标走；超过这么久没收到，
+  机器人站住，`command.done` 为 False（`extra["wbc"]["goto_stop"]` 为 `"timeout"`）。途中 `base_position`
+  不再到达时，机器人同样站住而不是阻尼（`goto_stop` 为 `"no_base_position"`）；`BASE_POSE` 会从
+  `action_modes` 中去掉，直到 `base_position` 恢复，每个 tick 都会检查。
+  - 离目标超过 `turn_dist`（0.5 m）且目标偏离朝向超过 `turn_angle`（π/2）时，机器人先原地转向目标，
+    转到 `turn_until`（0.3 rad）以内再向前走。它不会倒着走向远处的目标。离目标不到 `turn_dist` 时
+    直接移到目标，必要时后退或侧移。
+  - 到达之后，重发的目标（同一个或新的）如果在机器人当前站位的 2× `pos_tol` 和 2× `yaw_tol` 以内，
+    机器人继续站着，`done` 为 True；更远就重新走。自己计算误差的调用方要考虑到这一点：`done` 为 True 时，
+    机器人离目标最多可以有 2× `pos_tol`。
 - **`hold()`** 原地站住。调用方空闲时调一次，之后不发命令、只让时间走（仿真里用 hiRobot 的 idle step）；
   不要发零速度，零速度不是每个控制器的站立（`smooth_loco` 的站立是 `[-0.5, 0, -0.5]`）。
 - **控制器不驱动的关节**（手指，或只控制腿的 policy 的手臂）列在 `robot.direct_joints` 中。在同一个
@@ -172,6 +182,8 @@ layer skill 运行期间，`command` 为 `None`：技能占着命令流，它的
 | `mode` | `idle`、`ramp`、`stand`、`command`、`goto`、`clip` 或 `behavior` |
 | `clip_time`、`clip_duration`、`clip_done` | 动作片段进度，或 `None` |
 | `goal`、`arrived` | `BASE_POSE` 目标，以及是否已到达 |
+| `goto_stop` | 上一个 `BASE_POSE` 没到达就站住的原因：`"timeout"`、`"no_base_position"` 或 `None` |
+| `turning` | `BASE_POSE` 正在原地转向身后的目标 |
 | `ee_targets` | SONIC 当前正在跟踪的手部位姿（经过速率限制之后） |
 | `ticks` | 已运行的控制周期数 |
 | `missed_ticks` | 前向超时（远程推理）或运行迟到（实时）的 tick 数 |
@@ -190,13 +202,17 @@ layer skill 运行期间，`command` 为 `None`：技能占着命令流，它的
 | `forward_timeout_s`、`max_missed_ticks` | 0.015, 2 | 超过 `forward_timeout_s` 的一步算作错过；连续错过超过 `max_missed_ticks` 次就进入阻尼。墙钟迟到只在真机上计数；远程超时始终计数 |
 | `stale_s` | 0.1 | 某个 tick 时本体的关节状态（`obs.stamps["body"]`）按机器人时钟比这更旧就进入故障。`None` 关闭此检查 |
 | `goto` | 见下文 | `BASE_POSE` 的增益和限制 |
+| `goto_timeout_s` | 1.0 | 走向目标途中这么长时间没收到新的 `BASE_POSE` 就站住。`None` 表示一直走到目标 |
 | `cartesian_max_speed`、`cartesian_max_rate` | 0.5, 1.5 | `CARTESIAN` 速率限制，单位 m/s 和 rad/s |
 | `runtime`、`endpoint`、`remote_timeout_s` | `local` | [远程推理](#8-远程推理) |
 | 其他键 | | 交给 `hiwbc.load` 的 profile 选项 |
 
 `goto` 的键：`kp_xy` 1.0（m/s 每 m），`kp_yaw` 1.0（rad/s 每 rad），`max_speed` 0.6 m/s，
-`max_yaw_rate` 0.6 rad/s，`pos_tol` 0.10 m，`yaw_tol` 0.15 rad。每个 tick 把误差换算成一条本体坐标系
-下的速度命令；两个容差都满足时机器人站住。
+`max_yaw_rate` 0.6 rad/s，`pos_tol` 0.10 m，`yaw_tol` 0.15 rad，`turn_dist` 0.5 m，`turn_angle` π/2 rad，
+`turn_until` 0.3 rad，`min_vy` 0 m/s。每个 tick 把误差换算成一条本体坐标系下的速度命令；两个容差都满足时
+机器人站住。离目标不到 `turn_dist` 时，以侧移为主、又慢于 `min_vy` 的命令会提到 `min_vy`（0 表示关闭）。
+包里带的 `g1_sonic` 配置把 `pos_tol` 设为 0.15，因为 SONIC 站立时会漂移，停不进 0.10 m；把 `min_vy`
+设为 0.5，因为 SONIC 低于约 0.35 m/s 时几乎不侧移，到身旁目标的最后几厘米会停住。
 
 ## 7. SONIC 的行走 planner
 

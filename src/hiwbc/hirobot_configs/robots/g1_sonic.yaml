@@ -18,3 +18,6 @@ layers:
   - type: wbc
     profile: sonic/unitree_g1
     start_seconds: 0.0     # SONIC balances from the first tick
+    # pos_tol: SONIC's standing drift, it cannot settle inside the default 0.10 m.
+    # min_vy: SONIC barely steps sideways below ~0.35 m/s, so slow sideways steps stall.
+    goto: {pos_tol: 0.15, min_vy: 0.5}

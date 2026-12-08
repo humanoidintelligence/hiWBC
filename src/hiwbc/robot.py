@@ -69,6 +69,9 @@ def _rotate_inv(q: np.ndarray, v: np.ndarray) -> np.ndarray:
 
 #: ``BASE_POSE`` controller: body-frame P control on the position
 #: and yaw error, speed-limited; inside both tolerances the robot stands still.
+#: Farther than ``turn_dist`` from the goal with the goal more than ``turn_angle``
+#: off the heading, it turns in place toward the goal until within ``turn_until``
+#: and only then walks: it does not walk backwards (or far sideways) blind.
 GOTO_DEFAULTS = {
     "kp_xy": 1.0,         # 1/s: m/s per m of error
     "kp_yaw": 1.0,        # 1/s: rad/s per rad
@@ -76,6 +79,14 @@ GOTO_DEFAULTS = {
     "max_yaw_rate": 0.6,  # rad/s
     "pos_tol": 0.10,      # m
     "yaw_tol": 0.15,      # rad
+    "turn_dist": 0.5,     # m
+    "turn_angle": np.pi / 2,   # rad
+    "turn_until": 0.3,    # rad
+    # m/s: nearer than turn_dist and outside pos_tol, a mostly-sideways step is
+    # commanded at least this fast. SONIC barely steps sideways below ~0.35 m/s
+    # (0.3 commanded -> ~0.1 measured), so the P command for the last 0.2 m stalls.
+    # 0 disables it.
+    "min_vy": 0.0,
 }
 
 
@@ -145,6 +156,10 @@ class WbcRobot(Layer):
             damps the robot.
         goto: ``BASE_POSE`` gains and limits, merged into
             :data:`GOTO_DEFAULTS`.
+        goto_timeout_s: Stand still (``command.done`` stays False) when no new
+            ``BASE_POSE`` arrives for this long while walking to the goal; a
+            caller resends the goal to keep walking, as with ``timeout_s``.
+            ``None`` walks on until the goal is reached.
         cartesian_max_speed / cartesian_max_rate: ``CARTESIAN`` rate limit,
             m/s and rad/s. The target the controller tracks moves toward the
             commanded one at most this fast, starting from the controller's
@@ -164,7 +179,8 @@ class WbcRobot(Layer):
                  timeout_s: float = 0.5, outer_hz: float | None = None,
                  start_seconds: float = 3.0, direct_kp=None, direct_kd=None,
                  forward_timeout_s: float = 0.015, max_missed_ticks: int = 2,
-                 goto: dict | None = None, cartesian_max_speed: float = 0.5,
+                 goto: dict | None = None, goto_timeout_s: float | None = 1.0,
+                 cartesian_max_speed: float = 0.5,
                  cartesian_max_rate: float = 1.5, stale_s: float | None = 0.1,
                  **options: Any) -> None:
         if (profile is None) == (controller is None):
@@ -224,11 +240,15 @@ class WbcRobot(Layer):
         if ctrl.cartesian_targets and ReferenceKind.VELOCITY in ctrl.accepts:
             modes.append(ControlMode.CARTESIAN)
         self._modes = tuple(modes)
-        self._has_base_pos = False   # BASE_POSE needs Observation.base_position (set at connect)
+        # BASE_POSE needs Observation.base_position: updated from every observation.
+        self._has_base_pos = False
         unknown = sorted(set(goto or {}) - set(GOTO_DEFAULTS))
         if unknown:
             raise TypeError(f"unknown goto option(s) {unknown}; known: {sorted(GOTO_DEFAULTS)}")
         self.goto = {**GOTO_DEFAULTS, **(goto or {})}
+        if goto_timeout_s is not None and goto_timeout_s <= 0:
+            raise ValueError("goto_timeout_s must be positive (or None to turn it off)")
+        self.goto_timeout_s = None if goto_timeout_s is None else float(goto_timeout_s)
         if cartesian_max_speed <= 0 or cartesian_max_rate <= 0:
             raise ValueError("cartesian_max_speed and cartesian_max_rate must be positive")
         self.cartesian_max_speed = float(cartesian_max_speed)
@@ -264,7 +284,11 @@ class WbcRobot(Layer):
         self._behavior: str | None = None
         self._stand_ref: Any = None    # None = not built yet, False = PD hold
         self._goal: np.ndarray | None = None   # BASE_POSE [x, y, yaw]
+        self._goal_time = 0.0          # when the last BASE_POSE arrived (goto_timeout_s)
         self._arrived = False
+        self._turning = False          # turning in place toward a goal behind (turn_angle)
+        self._goto_stop: str | None = None   # why a goto stood without arriving
+        self._base_pose: tuple[float, float, float] | None = None   # last observed x, y, yaw
         # The caller's last high-level command, for RobotStatus.command: its mode and,
         # for BASE_POSE, its goal (kept after arrival; _goal is cleared on the way).
         self._cmd_mode: ControlMode | None = None
@@ -521,7 +545,18 @@ class WbcRobot(Layer):
         goal = np.asarray(action.base_target, float).reshape(-1)
         if goal.shape != (3,) or not np.isfinite(goal).all():
             raise ValueError("base_target must be 3 finite numbers [x, y, yaw]")
-        self._goal, self._arrived = goal, False
+        if self._mode == "stand" and self._arrived:
+            self._track_base(self.inner.get_observation())   # where the robot is now
+        if self._mode == "stand" and self._arrived and self._near(goal):
+            # Arrived and standing, and the robot is still near this goal: keep
+            # standing (done stays True) rather than walking the last few cm again.
+            self._goal = goal
+            return
+        same = self._goal is not None and np.allclose(goal, self._goal, atol=1e-6)
+        if not (same and self._mode in ("goto", "ramp")):
+            self._turning = False   # a resent goal keeps the turn in place going
+        self._goal, self._arrived, self._goal_time = goal, False, self._now()
+        self._goto_stop = None
         self._command = None
         if self._mode != "ramp":
             self._player = self._source = self._behavior = None
@@ -530,26 +565,59 @@ class WbcRobot(Layer):
             self._ramp["then"] = "goto"
             self._player = self._behavior = None
 
-    def _goto_velocity(self, state: ControllerState) -> np.ndarray | None:
-        """Body-frame ``[vx, vy, wz]`` toward the goal; ``None`` once there."""
-        pos = state.extra.get("base_pos")
+    def _track_base(self, obs: Observation) -> None:
+        """Whether ``BASE_POSE`` is available and where the base is, from this observation."""
+        pos = obs.base_position
+        self._has_base_pos = pos is not None
         if pos is None:
-            raise RuntimeError("BASE_POSE needs Observation.base_position, which stopped arriving")
+            self._base_pose = None
+            return
+        quat = (np.array([0.0, 0.0, 0.0, 1.0]) if obs.base_orientation is None
+                else obs.base_orientation)
+        self._base_pose = (float(pos[0]), float(pos[1]), _yaw_xyzw(quat))
+
+    def _near(self, goal: np.ndarray) -> bool:
+        """The robot is within 2x ``pos_tol`` and 2x ``yaw_tol`` of ``goal``."""
+        if self._base_pose is None:
+            return False
+        x, y, yaw = self._base_pose
+        return (float(np.hypot(goal[0] - x, goal[1] - y)) < 2 * self.goto["pos_tol"]
+                and abs(_wrap(float(goal[2]) - yaw)) < 2 * self.goto["yaw_tol"])
+
+    def _goto_velocity(self, state: ControllerState) -> np.ndarray | None:
+        """Body-frame ``[vx, vy, wz]`` toward the goal; ``None`` once there.
+
+        Farther than ``turn_dist``, the robot faces where it walks: with the goal
+        more than ``turn_angle`` off the heading it turns in place (until within
+        ``turn_until``), otherwise it walks and turns toward the goal. Nearer, it
+        moves straight to the goal (sideways or backwards if need be) and turns to
+        the goal's yaw.
+        """
         g = self.goto
+        pos = state.extra["base_pos"]
         yaw = _yaw_xyzw(state.base_quat)
         dx, dy = self._goal[0] - float(pos[0]), self._goal[1] - float(pos[1])
         dist = float(np.hypot(dx, dy))
         dyaw = _wrap(float(self._goal[2]) - yaw)
         if dist < g["pos_tol"] and abs(dyaw) < g["yaw_tol"]:
             return None
+        far = dist > g["turn_dist"]
+        bearing = _wrap(float(np.arctan2(dy, dx)) - yaw) if far else 0.0
+        limit = g["turn_until"] if self._turning else g["turn_angle"]
+        self._turning = far and abs(bearing) > limit
+        wz = float(np.clip(g["kp_yaw"] * (bearing if far else dyaw),
+                           -g["max_yaw_rate"], g["max_yaw_rate"]))
+        if self._turning:
+            return np.array([0.0, 0.0, wz], np.float32)
         c, s = np.cos(yaw), np.sin(yaw)
         v = g["kp_xy"] * np.array([c * dx + s * dy, -s * dx + c * dy])
         if dist < g["pos_tol"]:
             v[:] = 0.0
+        elif not far and 0.0 < abs(v[1]) < g["min_vy"] and abs(v[1]) >= abs(v[0]):
+            v[1] = np.copysign(g["min_vy"], v[1])   # out of the policy's sideways deadband
         speed = float(np.hypot(*v))
         if speed > g["max_speed"]:
             v *= g["max_speed"] / speed
-        wz = float(np.clip(g["kp_yaw"] * dyaw, -g["max_yaw_rate"], g["max_yaw_rate"]))
         return np.array([v[0], v[1], wz], np.float32)
 
     def _set_clip(self, action: Action) -> None:
@@ -579,7 +647,7 @@ class WbcRobot(Layer):
         with self._lock:
             self._clear_run_state()
             obs = self.inner.get_observation()
-            self._has_base_pos = obs.base_position is not None
+            self._track_base(obs)
             self._direct_target = np.asarray(obs.joint_pos, float)[self._direct_idx].copy()
             if self.start_seconds > 0:
                 self._begin_ramp(self.controller.default_pos.copy(), then=None)
@@ -644,11 +712,22 @@ class WbcRobot(Layer):
                 return self._command
             self._enter_stand()
         if self._mode == "goto":
-            v = self._goto_velocity(state)
-            if v is not None:
-                return Reference(ReferenceKind.VELOCITY, value=v)
-            self._arrived = True
-            self._enter_stand()
+            if state.extra.get("base_pos") is None:
+                # Odometry lost on the way: stand (done stays False); damping a
+                # walking humanoid would drop it.
+                self._goto_stop = "no_base_position"
+                logger.warning("BASE_POSE: base_position stopped arriving; standing")
+                self._enter_stand()
+            elif (self.goto_timeout_s is not None
+                    and self._now() - self._goal_time > self.goto_timeout_s):
+                self._goto_stop = "timeout"   # the caller stopped resending the goal
+                self._enter_stand()
+            else:
+                v = self._goto_velocity(state)
+                if v is not None:
+                    return Reference(ReferenceKind.VELOCITY, value=v)
+                self._arrived = True
+                self._enter_stand()
         if self._stand_ref is None:
             try:
                 self._stand_ref = self.controller.stand_reference(state)
@@ -703,6 +782,7 @@ class WbcRobot(Layer):
     def _tick(self) -> None:
         obs = self.inner.get_observation()
         self._check_fresh(obs)
+        self._track_base(obs)
         ctrl = self.controller
         kp, kd = ctrl.kp, ctrl.kd
         if self._mode == "ramp":
@@ -720,6 +800,7 @@ class WbcRobot(Layer):
                     self._mode = "clip"
                 elif then == "goto":
                     self._mode = "goto"
+                    self._goal_time = self._now()   # the watchdog starts with the walk
                 else:
                     self._source, self._mode = then, "behavior"
         else:
@@ -866,6 +947,8 @@ class WbcRobot(Layer):
                 "goal": None if self._goal is None else self._goal.tolist(),
                 "ee_targets": {k: v.tolist() for k, v in self._ee_pose.items()},
                 "arrived": self._arrived,
+                "goto_stop": self._goto_stop,
+                "turning": self._turning,
                 "ticks": self._ticks,
                 "missed_ticks": self._missed_total,
                 "late_ticks": self._late_ticks,

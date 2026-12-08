@@ -571,7 +571,7 @@ class _Based:
 
     def get_observation(self):
         obs = self._inner.get_observation()
-        obs.base_position = self.pos.copy()
+        obs.base_position = None if self.pos is None else self.pos.copy()
         obs.base_orientation = np.array([0, 0, np.sin(self.yaw / 2), np.cos(self.yaw / 2)])
         obs.base_angular_velocity = np.zeros(3)
         return obs
@@ -634,6 +634,106 @@ def test_a_velocity_command_replaces_the_goal():
     np.testing.assert_allclose(ctrl.refs[-1].value, [0, 0.1, 0])
 
 
+def test_base_pose_stands_when_the_goal_is_not_resent():
+    robot, _ = _based_robot(goto_timeout_s=0.1)                  # 5 ticks at 50 Hz
+    _goal(robot, 3.0, 0.0, 0.0)
+    for _ in range(4):
+        robot._idle_step()
+    assert robot.get_status().extra["wbc"]["mode"] == "goto"
+    for _ in range(2):
+        robot._idle_step()
+    st = robot.get_status()
+    assert st.extra["wbc"]["mode"] == "stand" and st.extra["wbc"]["goto_stop"] == "timeout"
+    assert st.command.done is False                              # stood, did not arrive
+    for _ in range(10):                                          # resending keeps it walking
+        _goal(robot, 3.0, 0.0, 0.0)
+    assert robot.get_status().extra["wbc"]["mode"] == "goto"
+    robot, _ = _based_robot(goto_timeout_s=None)                 # off: walks on
+    _goal(robot, 3.0, 0.0, 0.0)
+    for _ in range(100):
+        robot._idle_step()
+    assert robot.get_status().extra["wbc"]["mode"] == "goto"
+    with pytest.raises(ValueError, match="goto_timeout_s"):
+        WbcRobot(make_robot(_cfg()), controller=Recorder(), goto_timeout_s=0)
+
+
+def test_base_pose_stands_when_odometry_is_lost():
+    robot, base = _based_robot()
+    _goal(robot, 3.0, 0.0, 0.0)
+    base.pos = None                                              # odometry stops
+    robot._idle_step()
+    st = robot.get_status()
+    assert robot.fault is None and st.extra["wbc"]["mode"] == "stand"
+    assert st.extra["wbc"]["goto_stop"] == "no_base_position" and st.command.done is False
+    assert ControlMode.BASE_POSE not in robot.action_modes       # re-checked every tick
+    base.pos = np.zeros(3)
+    robot._idle_step()
+    assert ControlMode.BASE_POSE in robot.action_modes
+
+
+def test_base_pose_becomes_available_after_connect():
+    base = _Based(make_robot(_cfg()))
+    base.pos = None                                              # no odometry yet at connect
+    robot = WbcRobot(base, controller=Recorder(), start_seconds=0.0)
+    robot.connect()
+    assert ControlMode.BASE_POSE not in robot.action_modes
+    base.pos = np.zeros(3)
+    robot._idle_step()
+    assert ControlMode.BASE_POSE in robot.action_modes
+
+
+def test_base_pose_resent_after_arrival_stays_unless_the_robot_drifted():
+    robot, base = _based_robot()
+    _goal(robot, 1.0, 0.0, 0.0)
+    base.pos[:] = [0.95, 0.02, 0.0]
+    robot._idle_step()
+    assert robot.get_status().command.done is True
+    base.pos[:] = [0.85, 0.0, 0.0]                               # 0.15 m off: < 2x pos_tol
+    _goal(robot, 1.0, 0.0, 0.0)
+    st = robot.get_status()
+    assert st.extra["wbc"]["mode"] == "stand" and st.command.done is True
+    base.pos[:] = [0.75, 0.0, 0.0]                               # 0.25 m off: walks back
+    _goal(robot, 1.0, 0.0, 0.0)
+    st = robot.get_status()
+    assert st.extra["wbc"]["mode"] == "goto" and st.command.done is False
+
+
+def _turn_in_place(ref):
+    v = ref.value
+    return abs(v[0]) < 1e-6 and abs(v[1]) < 1e-6 and abs(v[2]) > 0
+
+
+def test_base_pose_turns_in_place_instead_of_walking_backwards():
+    ctrl = Recorder()
+    robot, base = _based_robot(ctrl)
+    _goal(robot, -2.0, 0.0, 0.0)                                 # 2 m behind the robot
+    assert _turn_in_place(ctrl.refs[-1])
+    assert robot.get_status().extra["wbc"]["turning"]
+    base.yaw = np.pi - 0.5                                       # turned to 0.5 rad off: keeps turning
+    _goal(robot, -2.0, 0.0, 0.0)
+    assert _turn_in_place(ctrl.refs[-1])
+    base.yaw = np.pi - 0.2                                       # within turn_until: walks forward
+    _goal(robot, -2.0, 0.0, 0.0)
+    v = ctrl.refs[-1].value
+    assert v[0] > 0.5 and not robot.get_status().extra["wbc"]["turning"]
+    base.yaw = 0.0
+    base.pos[:] = [-0.7, 0.0, 0.0]                               # 0.3 m behind, within turn_dist: backs up
+    _goal(robot, -1.0, 0.0, 0.0)
+    assert ctrl.refs[-1].value[0] < 0
+
+
+def test_base_pose_min_vy_lifts_a_slow_sideways_step():
+    ctrl = Recorder()
+    robot, base = _based_robot(ctrl, goto={"min_vy": 0.5})
+    _goal(robot, 0.0, -0.2, 0.0)                                 # 0.2 m to the right
+    assert ctrl.refs[-1].value[1] == pytest.approx(-0.5)         # P alone: -0.2
+    _goal(robot, 0.2, 0.05, 0.0)                                 # mostly ahead: plain P
+    assert ctrl.refs[-1].value[1] == pytest.approx(0.05)
+    base.pos[:] = [0.0, -0.12, 0.0]                              # inside pos_tol: stands
+    _goal(robot, 0.0, -0.2, 0.0)
+    assert robot.get_status().command.done is True
+
+
 def test_base_pose_rejects_bad_targets():
     robot, _ = _based_robot()
     with pytest.raises(ValueError, match="finite"):
@@ -659,7 +759,8 @@ def test_command_progress_base_pose_walks_then_arrives():
     robot._idle_step()
     assert robot.get_status().command.done is True        # until the next command
     robot.send_action(goal)                                # sent again while there
-    assert robot.get_status().command.done is True        # (this send's tick re-arrives)
+    st = robot.get_status()
+    assert st.command.done is True and st.extra["wbc"]["mode"] == "stand"   # stays standing
 
 
 def test_command_progress_clip_plays_then_ends():

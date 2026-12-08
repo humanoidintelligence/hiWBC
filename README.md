@@ -8,6 +8,8 @@
 
 **English** | [简体中文](./README.zh-CN.md) · **Docs:** [Guides](docs/guides/README.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
+**Companions:** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiApp](https://github.com/humanoidintelligence/hiApp)
+
 <!-- controller-gallery:start -->
 
 <table>
@@ -63,14 +65,16 @@ control loop.
   tracker) without touching the robot interface.
 - **Command-source agnostic** — the same contract carries a joystick velocity
   command, reference-motion frames from a motion player or VR teleoperation, or a
-  motion latent from a VLA model. Where the command comes from is not the
-  controller's concern.
+  motion latent from a VLA model, for example one served by
+  [hiVLA](https://github.com/humanoidintelligence/hiVLA). Where the command comes
+  from is not the controller's concern.
 - **Reference in, joint targets out, as a hiRobot layer** — a controller is
   `(state, reference) -> joint targets + gains`, a pure step with no hardware
-  I/O, so any loop can run it. The usual one is hiRobot's: add
-  `layers: [{type: wbc, profile: sonic/unitree_g1}]` to a robot config and the
-  robot takes base velocities, walk-to-pose goals, hand poses, motion tokens and
-  motion clips instead of joint targets. The layer runs the controller at the
+  I/O, so any loop can run it. The usual one is the loop of
+  [hiRobot](https://github.com/humanoidintelligence/hiRobot), the robot interface
+  hiWBC plugs into: add `layers: [{type: wbc, profile: sonic/unitree_g1}]` to a
+  robot config and the robot takes base velocities, walk-to-pose goals, hand
+  poses, motion tokens and motion clips instead of joint targets. The layer runs the controller at the
   control rate, stands still when commands stop, and damps the robot on any
   fault. The model forward can run on a workstation while the control loop stays
   on the robot.
@@ -88,16 +92,6 @@ control loop.
   checkpoint is loaded. A new checkpoint of a supported policy is a profile
   variant; a new controller is one file, its profile and its tests, with no
   change to the layer or to hiRobot.
-
-> [!NOTE]
-> **Companion projects.** [hiRobot](https://github.com/humanoidintelligence/hiRobot)
-> (the body) is the robot interface hiWBC plugs into as a layer,
-> [hiVLA](https://github.com/humanoidintelligence/hiVLA) (the motor cortex) serves the VLA
-> models that produce high-level commands, and
-> [hiAgent](https://github.com/humanoidintelligence/hiAgent), the agentic operating layer,
-> drives the robot from above; it talks to hiRobot, never to hiWBC directly. hiWBC needs
-> hiRobot for its layer and types; the controllers themselves import only numpy and can be
-> stepped from any loop.
 
 > [!WARNING]
 > **Status — early development.** APIs are unstable and subject to change.
@@ -296,6 +290,8 @@ layer runs its own control thread instead: the caller keeps sending, and after
 0.5 s without a command (`timeout_s`) the robot stands still. The
 [robot guide](docs/guides/robot.md) explains these settings and covers every
 mode, faults, status and remote inference.
+[hiApp](https://github.com/humanoidintelligence/hiApp), the web interface of the
+hi stack, walks a robot with a `wbc` layer from a browser.
 
 ### Real robot
 
@@ -324,9 +320,10 @@ safety gate and one source of truth for robot I/O.
 
 `WbcRobot` sits in hiRobot's stack above the robot's assembly (body, hands,
 cameras and audio, so it sees every joint) and its safety gate. It is itself a
-`Robot`, so a caller above it, such as hiAgent, needs no change: it sees new
-entries in `action_modes` (`BASE_VELOCITY`, `MOTION_CLIP`, ...) and sends those
-instead of joint targets. Each tick the layer reads the robot, builds the
+`Robot`, so a caller above it needs no change: it sees new entries in
+`action_modes` (`BASE_VELOCITY`, `MOTION_CLIP`, ...) and sends those instead of
+joint targets. An agent in [hiAgent](https://github.com/humanoidintelligence/hiAgent)
+reaches the robot through hiRobot's MCP server, never through hiWBC directly. Each tick the layer reads the robot, builds the
 reference, calls `Controller.step` and sends PD targets through the safety gate
 beneath it.
 
@@ -425,6 +422,7 @@ post-processing come from the base class.
 ## Contact
 
 - [Peng Li](https://artpli.github.io): pengli.ds [at] gmail.com
+- [Xipeng Qiu](https://xpqiu.github.io): xpqiu [at] fudan.edu.cn
 
 ## Citation
 

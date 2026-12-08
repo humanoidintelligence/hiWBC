@@ -8,6 +8,8 @@
 
 [English](./README.md) | **简体中文** · **文档：** [指南](docs/guides/README.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md)
 
+**配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiApp](https://github.com/humanoidintelligence/hiApp)
+
 <!-- controller-gallery:start -->
 
 <table>
@@ -58,10 +60,12 @@ hiWBC 是人形机器人底层的**全身控制**层。人形机器人不能开�
 - **一个接口约定，多种控制器**：针对 `Controller` 接口约定编写控制循环，就能更换 policy（行走 policy、
   动作跟踪器），而不用改动机器人接口。
 - **与命令来源无关**：同一个接口约定可以承载手柄的速度命令、来自动作播放器或 VR 遥操作的参考动作帧，
-  或者来自 VLA 模型的 motion latent。命令从哪里来，不是控制器要关心的事。
+  或者来自 VLA 模型（例如 [hiVLA](https://github.com/humanoidintelligence/hiVLA) 部署的模型）的 motion latent。
+  命令从哪里来，不是控制器要关心的事。
 - **参考进，关节目标出，作为 hiRobot 的一个 layer**：控制器就是
   `(state, reference) -> joint targets + gains`，一个不做硬件 I/O 的纯步进函数，所以任何循环都能运行它。
-  通常用的是 hiRobot 的循环：在机器人配置中加上 `layers: [{type: wbc, profile: sonic/unitree_g1}]`，
+  通常用的是 [hiRobot](https://github.com/humanoidintelligence/hiRobot)（hiWBC 接入的机器人接口）的循环：
+  在机器人配置中加上 `layers: [{type: wbc, profile: sonic/unitree_g1}]`，
   机器人接收的就不再是关节目标，而是基座速度、走到某个位姿的目标、手部位姿、motion token 和动作片段。
   这个 layer 以控制频率运行控制器，命令停止时站住，出现任何故障时让机器人进入阻尼。模型前向可以在工作站上
   运行，控制循环留在机器人上。
@@ -72,13 +76,6 @@ hiWBC 是人形机器人底层的**全身控制**层。人形机器人不能开�
   与代码分开，每个 `<controller>/<robot>` 一份 profile。模型前向是注入的，所以观测逻辑用一个桩函数测试，
   不需要权重；torch / onnxruntime 是可选的 extras，只在加载 checkpoint 的地方 import。已支持的 policy 的
   新 checkpoint 只是一个 profile 变体；新控制器是一个文件、它的 profile 和测试，layer 和 hiRobot 都无需改动。
-
-> [!NOTE]
-> **配套项目。** [hiRobot](https://github.com/humanoidintelligence/hiRobot)（身体）是 hiWBC 作为 layer
-> 接入的机器人接口，[hiVLA](https://github.com/humanoidintelligence/hiVLA)（运动皮层）部署产生高层命令的
-> VLA 模型，[hiAgent](https://github.com/humanoidintelligence/hiAgent)（agent 操作层）从上方驱动机器人；
-> 它与 hiRobot 通信，从不直接与 hiWBC 通信。hiWBC 的 layer 和类型需要 hiRobot；控制器本身只 import numpy，
-> 可以从任何循环中步进。
 
 > [!WARNING]
 > **状态：早期开发中。** API 尚不稳定，随时可能变动。
@@ -246,7 +243,8 @@ robot.disconnect()
 
 G1 在 5 秒内向前走约 1.5 m，然后站住。在真机上，layer 改为运行自己的控制线程：调用方持续发送命令，超过 0.5 秒
 （`timeout_s`）没有命令时机器人站住。[机器人指南](docs/guides/robot.zh-CN.md)解释了这些设置，并覆盖每种模式、
-故障、状态和远程推理。
+故障、状态和远程推理。hi 栈的网页界面 [hiApp](https://github.com/humanoidintelligence/hiApp) 可以在浏览器里让带
+`wbc` layer 的机器人行走。
 
 ### 真机
 
@@ -267,8 +265,9 @@ hiRobot 配置中，真机按 hiRobot 的
 保留了 hiRobot 的安全门，机器人输入输出也只有一个权威来源。
 
 `WbcRobot` 位于 hiRobot 栈中机器人的 assembly（本体、手、摄像头和音频，所以它能看到每个关节）及其安全门之上。
-它本身也是一个 `Robot`，所以它上面的调用方（例如 hiAgent）无需改动：调用方会在 `action_modes` 中看到新的条目
-（`BASE_VELOCITY`、`MOTION_CLIP`……），发送这些动作，而不是关节目标。每个 tick，layer 读取机器人、构建参考、
+它本身也是一个 `Robot`，所以它上面的调用方无需改动：调用方会在 `action_modes` 中看到新的条目
+（`BASE_VELOCITY`、`MOTION_CLIP`……），发送这些动作，而不是关节目标。
+[hiAgent](https://github.com/humanoidintelligence/hiAgent) 中的 agent 通过 hiRobot 的 MCP 服务访问机器人，从不直接访问 hiWBC。每个 tick，layer 读取机器人、构建参考、
 调用 `Controller.step`，并通过它下面的安全门发送 PD 目标。
 
 核心概念：
@@ -358,6 +357,7 @@ hiWBC/
 ## 联系方式
 
 - [Peng Li](https://artpli.github.io): pengli.ds [at] gmail.com
+- [Xipeng Qiu](https://xpqiu.github.io): xpqiu [at] fudan.edu.cn
 
 ## 引用
 
