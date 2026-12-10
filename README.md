@@ -1,4 +1,4 @@
-# hiWBC: A Unified Whole-Body Control Layer for Humanoid Robots
+# 👋 hiWBC: A Unified Whole-Body Control Layer for Humanoid Robots
 
 <div align="center">
 
