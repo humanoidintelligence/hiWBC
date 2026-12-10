@@ -1055,6 +1055,14 @@ make_controller("echo", num_actions=29, default_pos=pose, residual=None)
 
 ## 编写控制器
 
+> [!TIP]
+> **欢迎提交 pull request。** 新的控制器、面向另一台机器人或另一个 checkpoint 的 profile、与某个 policy 自己的
+> 部署代码做的对齐检查，或修正一份指南，每一项都让多一个 policy 能在同一个接口约定之后部署。提交 pull request
+> 之前，请阅读[贡献指南](../CONTRIBUTING.md)：每类改动需要什么，以及如何检查。
+
+一个控制器由它构建的观测定义；前向和后处理来自基类。[指南](guides/README.zh-CN.md)展示了控制器如何接上真实的
+checkpoint。
+
 1. 继承 `Controller`。设置 `accepts`，并把 `num_actions`、`default_pos` 和后处理参数传给 `super().__init__`。
    训练时没有动作平滑的 policy 用 `action_beta=1.0`。
 2. 实现 `observe`。严格按 policy 训练时的顺序拼接各项；多输入模型返回元组。上一个动作从 `self._last_action`

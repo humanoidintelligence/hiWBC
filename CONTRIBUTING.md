@@ -26,11 +26,11 @@ pass a stub, so the full suite runs on any machine.
 |---|---|---|
 | New checkpoint of a supported policy | A variant in its profile, `src/hiwbc/configs/<controller>/<robot>.py`, with the values that checkpoint was trained with; a line in the guide | Controller code, unless the observation changed |
 | Supported controller on a new robot | A profile `src/hiwbc/configs/<controller>/<robot>.py`: joint names, default pose, gains, scales | Controller code |
-| New controller | One file in `src/hiwbc/controllers/`, a profile, a test that pins the observation layout by value, a row in the README's controller table and a section in the matching guide | `WbcRobot`, other controllers, hiRobot |
+| New controller | One file in `src/hiwbc/controllers/`, a profile, a test that pins the observation layout by value, a row in [Supported controllers](docs/supported_controllers.md) and a section in the matching guide | `WbcRobot`, other controllers, hiRobot |
 | Core (`types.py`, `controller.py`, `registry.py`, `robot.py`, `remote.py`) | Open an issue first. Every controller and the `wbc` layer depend on these | |
 
-The README's [Add a new controller](README.md#add-a-new-controller) has the
-steps. In short:
+[Writing a controller](docs/api.md#writing-a-controller) in the API reference has
+the steps. In short:
 
 - Subclass `Controller`, set `accepts`, and build the observation in `observe`.
   Leave EMA, clip, scale and the default-pose offset to the base class; a
@@ -80,7 +80,7 @@ files.
 
 - One topic per pull request. Keep refactors separate from behavior changes.
 - `python -m pytest` and `ruff check src tests` pass.
-- Update the docs your change makes wrong: the README tables, `docs/api.md`,
+- Update the docs your change makes wrong: [Supported controllers](docs/supported_controllers.md), `docs/api.md`,
   the guide for that controller family.
 - Commit messages: a short summary line, then what changed and why, with the
   test count.

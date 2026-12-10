@@ -1,0 +1,67 @@
+# Supported controllers
+
+**English** | [简体中文](./supported_controllers.zh-CN.md)
+
+The built-in controllers are grouped by what they are commanded with. Each
+one reproduces the observation layout its policy was trained with, following the
+deployment code in [RoboJuDo](https://github.com/HansZ8/RoboJuDo). Observation
+field order is safety-critical: a policy fed a reordered observation commands the
+robot with garbage, so the tests pin every layout.
+
+**Velocity-command locomotion** — `ReferenceKind.VELOCITY`, `value = [vx, vy, wyaw]`:
+
+| Controller | Policy | Observation |
+| --- | --- | --- |
+| `unitree_loco` | [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym) (gait) / [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab) (`with_gait=False`) | ang vel, projected gravity, command, joint pos / vel, last action, gait-phase sin/cos |
+| `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | gait sin/cos, command, ang vel, roll / pitch, joint pos / vel, last action, privileged-latent slot, proprio history |
+| `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | velocity plus base height and torso yaw / pitch / roll (`value` has 7 entries); an adapter MLP, a demo term, proprio history, and a second input of 25 proprio frames. Observes 23 G1 joints, drives 15 |
+
+**Reference-motion tracking** — `ReferenceKind.MOTION_FRAMES`, terms in `frames`:
+
+| Controller | Policy | Reference terms (`frames`) |
+| --- | --- | --- |
+| `asap_tracker` | [ASAP](https://github.com/LeCAR-Lab/ASAP) | none; the motion is baked into the checkpoint and advanced by an internal phase clock |
+| `twist_tracker` | [TWIST](https://github.com/YanjieZe/TWIST) | `mimic_target` |
+| `beyondmimic_tracker` | [BeyondMimic](https://github.com/HybridRobotics/whole_body_tracking) | `command`, `motion_anchor_ori_b`, plus `motion_anchor_pos_b` and `base_lin_vel` unless `without_state_estimator=True` |
+| `protomotions_tracker` | [ProtoMotions](https://github.com/NVlabs/ProtoMotions) | `task_obs` |
+| `kungfubot_tracker` | [KungfuBot / PBHC](https://github.com/TeleHuman/PBHC) | `anchor_ref_rot`, `next_step_ref_motion`, `future_motion_*`; the model takes three inputs, so `observe` returns a tuple |
+| `supermimic` | SuperMimic, unofficial reproduction ([supermimic_deploy](https://github.com/KyrieYoung926/supermimic_deploy), Unitree G1) | `goal`: `(T, 68)` future goal frames from `goal_features`; `SuperMimicController.from_bundle(assets_dir)` loads the bundle's `config.json` and `policy.onnx` |
+| `blinkmimic` | [BlinkMimic](https://github.com/fuyichen0725/blinkmimic) (Unitree G1; `.pt`, or an `.onnx` export with one baked-in motion) | `goal`: `(10, 73)` next reference frames, and `ref_root_quat`; BlinkMimic publishes no weights, so you train the checkpoint |
+| `blinkmimic` (`xmimic` variant) | [XMimic](https://github.com/nico-bohlinger/xmimic) (Unitree G1; `.npz`), a JAX rewrite of BlinkMimic | as `blinkmimic`; XMimic publishes no weights either |
+
+**Universal motion token** — `ReferenceKind.LATENT` or `ReferenceKind.MOTION_FRAMES`:
+
+| Controller | Policy | Reference |
+| --- | --- | --- |
+| `sonic` | [GEAR-SONIC](https://github.com/NVlabs/GR00T-WholeBodyControl) (Unitree G1; `default`, `low_latency`, `sonic_v1_1`) | `LATENT`: a 64-d motion token, e.g. from a VLA. `MOTION_FRAMES`: future frames for the `g1`, `teleop` (VR 3-point) or `smpl` encoder mode, which the encoder turns into a token. `VELOCITY`: through NVIDIA's locomotion planner, optionally with hand targets |
+
+SONIC is two models: an encoder maps the reference to a motion token, and a
+decoder maps the token plus 10 ticks of proprioception history to joint actions.
+`sonic` follows the observation layout of NVIDIA's C++ deployment and the
+`observation_config.yaml` of each released checkpoint. It returns the
+deployment's per-joint PD gains with each target.
+`SonicController.from_onnx(decoder_path, encoder_path)` loads the released ONNX
+files (requires the `onnx` extra). To walk on a velocity command, the
+`sonic/unitree_g1` profile adds the kinematic planner from the same release, as
+NVIDIA's deployment does: the planner predicts lower-body motion from the
+command and SONIC tracks it.
+
+The trackers consume reference terms for the current tick. `ClipPlayer`
+(`hiwbc.references`) turns a hiRobot `MotionClip` into those terms for `sonic`,
+`twist_tracker`, `supermimic` and `blinkmimic`; ASAP and BeyondMimic
+checkpoints, and BlinkMimic's ONNX export, play the motion trained into them as
+a behavior. `kungfubot_tracker` and
+`protomotions_tracker` also take clips: their profiles compute the terms that
+need forward kinematics (KungfuBot's key-body positions, H2H's imitation
+observation) with hiRobot's kinematics.
+
+`echo` is a dependency-free stub that accepts every reference kind and returns the
+default pose. It exercises the contract end to end without a model.
+
+The [guides](guides/README.md) show how to run each controller with its
+released checkpoint: [getting started](guides/getting_started.md),
+[locomotion](guides/locomotion.md),
+[motion tracking](guides/motion_tracking.md), [SONIC](guides/sonic.md), and
+[running a controller as a hiRobot robot](guides/robot.md).
+Their parameters were checked tick for tick against RoboJuDo (SONIC: NVIDIA's
+C++ deployment) in MuJoCo.

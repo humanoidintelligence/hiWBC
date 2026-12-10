@@ -160,8 +160,9 @@ only. Known gaps: SONIC hand targets overshoot (about
 
 Tests need hiRobot installed (an editable checkout of the sibling repo during development).
 
-User docs: `README.md`, `CHANGELOG.md`, `docs/api.md`, `docs/guides/` (getting started, locomotion,
-motion tracking, SONIC, `robot.md` for the `wbc` layer). Each has a Simplified Chinese
+User docs: `README.md`, `CHANGELOG.md`, `docs/api.md`, `docs/supported_controllers.md`,
+`docs/architecture.md`, `docs/guides/` (getting started, locomotion, motion tracking, SONIC,
+`robot.md` for the `wbc` layer). Each has a Simplified Chinese
 version (`*.zh-CN.md`) that mirrors it heading for heading; change both together. Keep
 them in sync with the code when an argument, option or default changes. The only CLI is `python -m hiwbc.serve`.
 

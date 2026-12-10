@@ -1220,6 +1220,17 @@ make_controller("echo", num_actions=29, default_pos=pose, residual=None)
 
 ## Writing a controller
 
+> [!TIP]
+> **Pull requests are welcome.** A new controller, a profile for another robot or
+> checkpoint, a parity check against a policy's own deployment code, or a fix to a
+> guide each makes one more policy deployable behind the same contract. Before
+> opening a pull request, read [Contributing](../CONTRIBUTING.md): what each kind
+> of change needs and how it is checked.
+
+A controller is defined by the observation it builds; the forward pass and
+post-processing come from the base class. The [guides](guides/README.md) show
+controllers wired up for real checkpoints.
+
 1. Subclass `Controller`. Set `accepts` and pass `num_actions`, `default_pos`
    and the post-processing arguments to `super().__init__`. A policy trained
    without action smoothing uses `action_beta=1.0`.
