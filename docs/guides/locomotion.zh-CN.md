@@ -11,6 +11,7 @@
 | `unitree_loco`（`with_gait=False`） | [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab) | `unitree/policy_wo_gait.pt` | 29 个（IsaacLab 顺序） |
 | `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | `smooth/for_test-2000-jit.pt` | 21 个 |
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | `amo/amo_jit.pt` + `adapter_jit.pt` + `adapter_norm_stats.pt` | 驱动 15 个，观测 23 个 |
+| `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck)（Pollen Robotics，不是 G1） | [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) 的 `velstand.onnx` | 小鸭 15 个中的 14 个 |
 
 全部以 50 Hz 运行。下文的关节名省略了 `_joint` 后缀。
 
@@ -209,6 +210,59 @@ crouch = Reference(ReferenceKind.VELOCITY,
 
 有两个行为按原样照搬自 RoboJuDo，因为 checkpoint 就是在这样的条件下运行的：观测中的关节速度没有加掩码
 （RoboJuDo 计算了踝关节 / 腰部的掩码，但没有应用），以及示例观测中的高度元素是 `0.75 + value[3]`。
+
+## `microduck_loco`
+
+[Pollen Robotics 的 Microduck](https://github.com/pollen-robotics/microduck)：高 0.25 m、15 个关节的双足小鸭，
+用 Dynamixel XL330 舵机。profile 跑的是机器人自带的 ONNX policy
+（[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies)，Apache-2.0），下载到
+`~/.cache/hiwbc/microduck/`，或者设置 `HIWBC_MICRODUCK_MODELS`。hiRobot 的 `pollen_microduck_mujoco` 需要
+Pollen `microduck_rl` 中的 Microduck MJCF：`hirobot assets fetch pollen_microduck` 下载它。
+
+```python
+import hiwbc
+from hirobot import make_robot
+from hiwbc.robot import WbcRobot
+
+ctrl = hiwbc.load("microduck_loco/pollen_microduck")        # velstand.onnx
+robot = WbcRobot(make_robot("pollen_microduck_mujoco"), "microduck_loco/pollen_microduck")
+```
+
+| 变体 | 文件 | 行为 |
+|---|---|---|
+| `default` | `velstand.onnx` | 行走，零命令时站立，摔倒后能爬起来 |
+| `walking` | `alpha_walking.onnx` | 只行走 |
+| `stand` | `alpha_stand.onnx` | 只站立 |
+
+观测是机器人自带守护进程的 61 维布局（`duck-control/src/obs.rs`），不缩放，没有历史和步态相位：
+
+| 下标 | 项 | 宽度 |
+|---|---|---|
+| 0 | `base_ang_vel` | 3 |
+| 3 | 投影重力 | 3 |
+| 6 | `dof_pos - default_pos` | 14 |
+| 20 | `dof_vel` | 14 |
+| 34 | 上一步动作（原始输出） | 14 |
+| 48 | `value`（`vx, vy, wz`） | 3 |
+| 51 | `extra["head_pose"]`：neck pitch、head pitch / yaw / roll 偏移，rad | 4 |
+| 55 | 身体 `0, 0, z, roll, pitch, 0`，取自 `extra["body_pose"]` = `(z, roll, pitch)` | 6 |
+
+`head_pose` 和 `body_pose` 是 `Reference.extra` 里的可选项，不给就是零。目标是 `default_pos + action`（缩放 1，
+不裁剪，不平滑）。14 个关节是机器人的 `JOINT_NAMES` 去掉 `mouth`，顺序不变；mouth 由 `WbcRobot` 保持在 home。
+不发增益：真机用舵机固件的 `position_p_gain` 200，MuJoCo 用 MJCF 的 kp 0.55。
+
+在 hiRobot 的 `pollen_microduck_mujoco` 上，每个命令从静止开始跑 10 s（速度取后 5 s），`velstand` 一次也没有摔：
+
+| 命令 | 实测 |
+|---|---|
+| 0 | 站稳，躯干高 0.116 m（没有 policy 约 2 s 就倒） |
+| vx 0.3 / 0.4 m/s | 0.14 / 0.19 m/s |
+| wz +1.0 / -1.0 rad/s | +0.39 / -0.43 rad/s |
+| 从静止起步 vx 0.2、vx -0.3、vy 0.2 | 不动 |
+| 先 vx 0.4 走 4 s，再 0.2 / -0.3 / 0 | 0.10 / -0.15 / 0 m/s |
+
+跟踪速度大约是命令的一半，和 Pollen 自己的评测一致。从静止起步要 vx 至少 0.3 m/s 或者转向；走起来以后能跟
+低速和后退命令。所有测试中都没有横移。
 
 ## 增益
 

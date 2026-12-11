@@ -231,7 +231,7 @@ Controller(*, num_actions, default_pos, action_scale=1.0, action_clip=None, acti
 | `make_controller(name, **kwargs) -> Controller` | 用 `kwargs` 调用工厂函数。抛出的 `KeyError` 会列出可用的名字 |
 | `available_controllers() -> list[str]` | 排好序的已注册名字 |
 
-内置名字：`echo`、`unitree_loco`、`smooth_loco`、`amo_loco`、`asap_tracker`、`twist_tracker`、
+内置名字：`echo`、`unitree_loco`、`smooth_loco`、`amo_loco`、`microduck_loco`、`asap_tracker`、`twist_tracker`、
 `beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`、`supermimic`、`blinkmimic`、`sonic`。每个工厂函数都把
 关键字参数原样传给类的构造函数。
 
@@ -266,6 +266,7 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | `unitree_loco/unitree_g1` | `default`（带步态，12 个腿部关节），`wo_gait`（29 个，IsaacLab 顺序） | `checkpoint_dir`, `device` | | |
 | `smooth_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
 | `amo_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
+| `microduck_loco/pollen_microduck`（Pollen Microduck，不是 G1） | `default`（`velstand.onnx`），`walking`，`stand` | `checkpoint_dir` | | |
 | `asap_tracker/unitree_g1` | `default`（CR7），`horse_squat`，`dance_0605` | `checkpoint_dir`, `providers` | 内置在 checkpoint 中的动作 | |
 | `twist_tracker/unitree_g1` | `default` | `checkpoint_dir`, `device` | | `joint` |
 | `beyondmimic_tracker/unitree_g1` | `dance_wose`（默认），`jump_wose`，`violin`，`waltz` | `checkpoint_dir`, `providers` | `dance`、`jump`、`violin`、`waltz`（每个 variant 一个） | |
@@ -281,7 +282,8 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 `~/.cache/hiwbc/supermimic/assets`。BlinkMimic 接收一个文件 `checkpoint`：`~/.cache/hiwbc/blinkmimic/policy.pt`
 （`default`）、`~/.cache/hiwbc/xmimic/policy.npz`（`xmimic`，[XMimic](#xmimic)）或 `~/.cache/hiwbc/blinkmimic/dance1_subject2.onnx`
 （`onnx`）。两个项目都不发布权重，所以要用 `checkpoint=` 传入你自己训的 policy 或导出文件的路径
-（[BlinkMimic](#blinkmimic)）。
+（[BlinkMimic](#blinkmimic)）。Microduck 用 `$HIWBC_MICRODUCK_MODELS` 或 `~/.cache/hiwbc/microduck`，放 Pollen 的
+[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies)。
 
 ## 动作片段
 
@@ -598,6 +600,22 @@ tick（包括当前 tick），按项优先（term-major）排列，最旧的在�
 
 两个缓冲区都在构造时和 `reset()` 时填零。步态时钟从 `[0.25, 0.25]` 开始；`c0..c2` 全部小于 0.1 时，它把两只
 脚锁定为同相，否则让它们转为反相。
+
+### `microduck_loco`
+
+`MicroduckLocoController`（`hiwbc.controllers.microduck`），照 Pollen Robotics Microduck 守护进程的观测
+（`duck-control/src/obs.rs`）。14 个关节，61 维输入，50 Hz；见[行走指南](guides/locomotion.zh-CN.md#microduck_loco)。
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `default_pos`, `forward_fn` | 必填 | 14 个 home 角度；`obs (61,) -> action (14,)` |
+| `control_hz` | `50` | |
+| `stand_command` | `(0, 0, 0)` | |
+
+`value` 是 `[vx, vy, wz]`；`extra["head_pose"]`（4 个）和 `extra["body_pose"]`（`z, roll, pitch`）可选，
+不给就是零。宽度不对时报 `ValueError`。观测：`base_ang_vel`、投影重力、`dof_pos - default_pos`、`dof_vel`、
+上一步动作，然后是 13 个命令槽 `vx, vy, wz, head_pose(4), 0, 0, z, roll, pitch, 0`。都不缩放；`action_scale`
+为 1，不裁剪，不做 EMA。
 
 ## 动作跟踪控制器
 

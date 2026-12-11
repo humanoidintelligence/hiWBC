@@ -13,6 +13,7 @@
 | `unitree_loco` | [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym)（步态）/ [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab)（`with_gait=False`） | 角速度、投影重力、命令、关节位置 / 速度、上一个动作、步态相位 sin/cos |
 | `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | 步态 sin/cos、命令、角速度、roll / pitch、关节位置 / 速度、上一个动作、特权 latent 槽位、本体感知历史 |
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | 速度加上基座高度和躯干 yaw / pitch / roll（`value` 有 7 个元素）；一个 adapter MLP、一个 demo 项、本体感知历史，以及由 25 帧本体感知组成的第二个输入。观测 23 个 G1 关节，驱动其中 15 个 |
+| `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck)（Pollen Robotics 的 15 关节小鸭；[ONNX](https://huggingface.co/pollen-robotics/microduck-policies)） | 角速度、投影重力、关节位置 / 速度、上一步动作，命令加可选的头部和身体姿态；布局同机器人自带的 `obs.rs` |
 
 **参考动作跟踪**：`ReferenceKind.MOTION_FRAMES`，各项放在 `frames` 中：
 

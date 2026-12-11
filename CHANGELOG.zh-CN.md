@@ -4,6 +4,28 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.6] - 2026-12-11
+
+支持第二种机器人：`microduck_loco` 用 Pollen 自带的 policy 让 Pollen Robotics 的 Microduck 行走。需要 hiRobot
+0.0.13 或更高版本。
+
+### 新增
+
+- `microduck_loco` 控制器和 `microduck_loco/pollen_microduck` profile，用于 Pollen Robotics 的 15 关节 Microduck
+  （不是 G1）。它按机器人自带守护进程的格式组 61 维观测，运行 Pollen 的 ONNX policy（variant `default` 即
+  `velstand.onnx`、`walking`、`stand`；从 Hugging Face 的 `pollen-robotics/microduck-policies` 下载到
+  `~/.cache/hiwbc/microduck`，或者设置 `HIWBC_MICRODUCK_MODELS`）。可以用 `extra["head_pose"]` 和
+  `extra["body_pose"]` 发命令。能在 hiRobot 的 `pollen_microduck_mujoco` 上运行；还没在真机上测试。
+- README 照片墙加了 `microduck_loco` 的动图。
+
+### 变更
+
+- **不兼容**：需要 hiRobot 0.0.13 或更高版本（原为 0.0.9）。0.0.13 加了 `pollen_microduck` 和
+  `pollen_microduck_mujoco` 两个机器人和它们的资产（`hirobot assets fetch pollen_microduck`）。
+- README 精简：控制器表格移到 `docs/supported_controllers.md`；架构说明、核心概念和仓库结构移到
+  `docs/architecture.md`；"添加新控制器"移到 API 参考的"编写控制器"。快速开始运行自带的 `g1_sonic` 配置，并介绍
+  hiApp。标题加了 👋，中文 README 用中文标题、中文作者和单位。
+
 ## [0.0.5] - 2026-12-08
 
 `BASE_POSE` 走向目标时更稳：加了看门狗，里程计中断时站住，目标在身后时先转身，到达后不会马上重新走。
@@ -127,6 +149,7 @@
 - 这个版本只在仿真里跑过。沿用 RoboJuDo 的控制器在 MuJoCo 里和 RoboJuDo 逐 tick 一致（这些 policy
   以前经 RoboJuDo 在真机上跑过）；`sonic` 和 NVIDIA 的 C++ 部署一致，`supermimic` 和 supermimic_deploy 一致。
 
+[0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.2...v0.0.3

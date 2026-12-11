@@ -54,6 +54,7 @@ hiWBC/
 │       ├── unitree.py       # unitree_loco：速度命令行走
 │       ├── smooth.py        # smooth_loco：带历史的速度命令行走
 │       ├── amo.py           # amo_loco：速度 + 高度 / 躯干命令（AMO）
+│       ├── microduck.py     # microduck_loco：Pollen 的 Microduck（obs.rs 的 61 维布局）
 │       ├── asap.py          # asap_tracker：相位驱动的动作跟踪
 │       ├── _tracker.py      # 下面四个跟踪器的共享基类
 │       ├── twist.py         # twist_tracker

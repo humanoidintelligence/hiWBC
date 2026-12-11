@@ -13,6 +13,7 @@ control loop, joint mapping and first power-on.
 | `unitree_loco` (`with_gait=False`) | [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab) | `unitree/policy_wo_gait.pt` | 29 (IsaacLab order) |
 | `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | `smooth/for_test-2000-jit.pt` | 21 |
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | `amo/amo_jit.pt` + `adapter_jit.pt` + `adapter_norm_stats.pt` | 15 driven, 23 observed |
+| `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck) (Pollen Robotics, not G1) | `velstand.onnx` from [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) | 14 of the duck's 15 |
 
 All run at 50 Hz. Joint names below drop the `_joint` suffix.
 
@@ -235,6 +236,67 @@ Two behaviours are copied from RoboJuDo as-is, because they are what the
 checkpoint runs with: the joint velocities in the observation are not masked
 (RoboJuDo computes an ankle / waist mask but does not apply it), and the height
 entry in the demo observation is `0.75 + value[3]`.
+
+## `microduck_loco`
+
+[Pollen Robotics' Microduck](https://github.com/pollen-robotics/microduck), a
+0.25 m, 15-joint bipedal duck on Dynamixel XL330 servos. The profile runs the
+ONNX policies the robot ships with
+([microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies),
+Apache-2.0); download them into `~/.cache/hiwbc/microduck/` or set
+`HIWBC_MICRODUCK_MODELS`. hiRobot's `pollen_microduck_mujoco` needs the
+Microduck MJCF from Pollen's `microduck_rl`: `hirobot assets fetch pollen_microduck`
+downloads it.
+
+```python
+import hiwbc
+from hirobot import make_robot
+from hiwbc.robot import WbcRobot
+
+ctrl = hiwbc.load("microduck_loco/pollen_microduck")        # velstand.onnx
+robot = WbcRobot(make_robot("pollen_microduck_mujoco"), "microduck_loco/pollen_microduck")
+```
+
+| Variant | File | Behavior |
+|---|---|---|
+| `default` | `velstand.onnx` | walks, stands at a zero command, gets up after a fall |
+| `walking` | `alpha_walking.onnx` | walks only |
+| `stand` | `alpha_stand.onnx` | stands only |
+
+The observation is the 61-value layout of the robot's own daemon
+(`duck-control/src/obs.rs`), unscaled and without history or gait phase:
+
+| Index | Term | Width |
+|---|---|---|
+| 0 | `base_ang_vel` | 3 |
+| 3 | projected gravity | 3 |
+| 6 | `dof_pos - default_pos` | 14 |
+| 20 | `dof_vel` | 14 |
+| 34 | last action (raw) | 14 |
+| 48 | `value` (`vx, vy, wz`) | 3 |
+| 51 | `extra["head_pose"]`: neck pitch, head pitch / yaw / roll offsets, rad | 4 |
+| 55 | body `0, 0, z, roll, pitch, 0` from `extra["body_pose"]` = `(z, roll, pitch)` | 6 |
+
+`head_pose` and `body_pose` are optional entries in `Reference.extra` and are
+zero when absent. The target is `default_pos + action` (scale 1, no clip, no
+smoothing). The 14 joints are the robot's `JOINT_NAMES` without `mouth`, in the
+same order; `WbcRobot` holds the mouth at its home. No gains are sent: the servo
+firmware's `position_p_gain` 200 on hardware, and the MJCF's kp 0.55 in MuJoCo.
+
+On hiRobot's `pollen_microduck_mujoco`, each command run for 10 s from
+standstill (speed over the last 5 s), `velstand` never fell:
+
+| Command | Measured |
+|---|---|
+| 0 | stands, trunk at 0.116 m (without a policy it falls in about 2 s) |
+| vx 0.3 / 0.4 m/s | 0.14 / 0.19 m/s |
+| wz +1.0 / -1.0 rad/s | +0.39 / -0.43 rad/s |
+| vx 0.2, vx -0.3, vy 0.2 from standstill | does not move |
+| vx 0.4 for 4 s, then 0.2 / -0.3 / 0 | 0.10 / -0.15 / 0 m/s |
+
+Tracking is about half the command, as in Pollen's own evaluation. From
+standstill it needs vx of at least 0.3 m/s, or a turn, to start; once walking it
+follows lower speeds and backward commands. It did not move sideways in any run.
 
 ## Gains
 

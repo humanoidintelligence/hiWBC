@@ -59,6 +59,7 @@ hiWBC/
 │       ├── unitree.py       # unitree_loco: velocity-command locomotion
 │       ├── smooth.py        # smooth_loco: velocity-command locomotion with history
 │       ├── amo.py           # amo_loco: velocity + height / torso commands (AMO)
+│       ├── microduck.py     # microduck_loco: Pollen's Microduck (61-D obs.rs layout)
 │       ├── asap.py          # asap_tracker: phase-driven motion tracking
 │       ├── _tracker.py      # shared base of the four trackers below
 │       ├── twist.py         # twist_tracker

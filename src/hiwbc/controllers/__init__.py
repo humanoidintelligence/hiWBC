@@ -7,6 +7,7 @@ from . import (  # noqa: F401  (import for side-effect registration)
     blinkmimic,
     echo,
     kungfubot,
+    microduck,
     protomotions,
     smooth,
     sonic,

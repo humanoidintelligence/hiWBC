@@ -245,7 +245,7 @@ to build one for a robot.
 | `make_controller(name, **kwargs) -> Controller` | Calls the factory with `kwargs`. Raises `KeyError` listing the available names |
 | `available_controllers() -> list[str]` | Sorted registered names |
 
-Built-in names: `echo`, `unitree_loco`, `smooth_loco`, `amo_loco`,
+Built-in names: `echo`, `unitree_loco`, `smooth_loco`, `amo_loco`, `microduck_loco`,
 `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`,
 `kungfubot_tracker`, `supermimic`, `blinkmimic`, `sonic`. Every factory passes its keyword arguments
 straight to the class constructor.
@@ -283,6 +283,7 @@ subset of the joints):
 | `unitree_loco/unitree_g1` | `default` (gait, 12 legs), `wo_gait` (29, IsaacLab order) | `checkpoint_dir`, `device` | | |
 | `smooth_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
 | `amo_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
+| `microduck_loco/pollen_microduck` (Pollen Microduck, not G1) | `default` (`velstand.onnx`), `walking`, `stand` | `checkpoint_dir` | | |
 | `asap_tracker/unitree_g1` | `default` (CR7), `horse_squat`, `dance_0605` | `checkpoint_dir`, `providers` | the baked-in motion | |
 | `twist_tracker/unitree_g1` | `default` | `checkpoint_dir`, `device` | | `joint` |
 | `beyondmimic_tracker/unitree_g1` | `dance_wose` (default), `jump_wose`, `violin`, `waltz` | `checkpoint_dir`, `providers` | `dance`, `jump`, `violin`, `waltz` (one per variant) | |
@@ -301,7 +302,9 @@ RoboJuDo-deployed checkpoints; `~/.cache/hiwbc/sonic` for SONIC;
 `~/.cache/hiwbc/xmimic/policy.npz` (`xmimic`, [XMimic](#xmimic)) or
 `~/.cache/hiwbc/blinkmimic/dance1_subject2.onnx` (`onnx`). Neither project
 publishes weights, so pass `checkpoint=` with the path to a policy or export you
-trained ([BlinkMimic](#blinkmimic)).
+trained ([BlinkMimic](#blinkmimic)). Microduck: `$HIWBC_MICRODUCK_MODELS` or
+`~/.cache/hiwbc/microduck`, Pollen's
+[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies).
 
 ## Motion clips
 
@@ -668,6 +671,25 @@ output.
 Both buffers are zero-filled at construction and on `reset()`. The gait clock
 starts at `[0.25, 0.25]`; when all of `c0..c2` are below 0.1 it locks both feet
 in phase, otherwise it moves them to antiphase.
+
+### `microduck_loco`
+
+`MicroduckLocoController` (`hiwbc.controllers.microduck`), after the observation
+of Pollen Robotics' Microduck daemon (`duck-control/src/obs.rs`). 14 joints, 61
+inputs, 50 Hz; see the [locomotion guide](guides/locomotion.md#microduck_loco).
+
+| Argument | Default | Description |
+|---|---|---|
+| `default_pos`, `forward_fn` | required | 14 home angles; `obs (61,) -> action (14,)` |
+| `control_hz` | `50` | |
+| `stand_command` | `(0, 0, 0)` | |
+
+`value` is `[vx, vy, wz]`; `extra["head_pose"]` (4) and `extra["body_pose"]`
+(`z, roll, pitch`) are optional, zero when absent. A wrong width raises
+`ValueError`. Observation: `base_ang_vel`, projected gravity,
+`dof_pos - default_pos`, `dof_vel`, last action, then the 13 command slots
+`vx, vy, wz, head_pose(4), 0, 0, z, roll, pitch, 0`. Nothing is scaled;
+`action_scale` 1, no clip, no EMA.
 
 ## Motion-tracking controllers
 

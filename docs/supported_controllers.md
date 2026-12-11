@@ -15,6 +15,7 @@ robot with garbage, so the tests pin every layout.
 | `unitree_loco` | [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym) (gait) / [unitree_rl_lab](https://github.com/unitreerobotics/unitree_rl_lab) (`with_gait=False`) | ang vel, projected gravity, command, joint pos / vel, last action, gait-phase sin/cos |
 | `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | gait sin/cos, command, ang vel, roll / pitch, joint pos / vel, last action, privileged-latent slot, proprio history |
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | velocity plus base height and torso yaw / pitch / roll (`value` has 7 entries); an adapter MLP, a demo term, proprio history, and a second input of 25 proprio frames. Observes 23 G1 joints, drives 15 |
+| `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck) (Pollen Robotics' 15-joint duck; [ONNX](https://huggingface.co/pollen-robotics/microduck-policies)) | ang vel, projected gravity, joint pos / vel, last action, command plus optional head and body pose; layout of the robot's own `obs.rs` |
 
 **Reference-motion tracking** — `ReferenceKind.MOTION_FRAMES`, terms in `frames`:
 

@@ -16,7 +16,7 @@
 <tr><td colspan="5" align="center"><img src="assets/real/photo_1.png" width="172" height="104" alt="Humanoid robots performing whole-body motions (1)"><img src="assets/real/photo_2.png" width="172" height="104" alt="Humanoid robots performing whole-body motions (2)"><img src="assets/real/photo_3.png" width="165" height="104" alt="Humanoid robots performing whole-body motions (3)"><img src="assets/real/photo_4.png" width="157" height="104" alt="Humanoid robots performing whole-body motions (4)"><img src="assets/real/photo_5.png" width="92" height="104" alt="Humanoid robots performing whole-body motions (5)"></td></tr>
 <tr><td align="center"><a href="docs/guides/locomotion.md#unitree_loco-unitree_rl_gym-gait"><img src="assets/controllers/unitree_loco.gif" width="130" alt="unitree_loco"></a><br><sub>unitree_loco</sub></td><td align="center"><a href="docs/guides/locomotion.md#smooth_loco"><img src="assets/controllers/smooth_loco.gif" width="130" alt="smooth_loco"></a><br><sub>smooth_loco</sub></td><td align="center"><a href="docs/guides/locomotion.md#amo_loco"><img src="assets/controllers/amo_loco.gif" width="130" alt="amo_loco"></a><br><sub>amo_loco</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#asap_tracker"><img src="assets/controllers/asap_tracker.gif" width="130" alt="asap_tracker"></a><br><sub>asap_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#beyondmimic_tracker"><img src="assets/controllers/beyondmimic_tracker.gif" width="130" alt="beyondmimic_tracker"></a><br><sub>beyondmimic_tracker</sub></td></tr>
 <tr><td align="center"><a href="docs/guides/motion_tracking.md#twist_tracker"><img src="assets/controllers/twist_tracker.gif" width="130" alt="twist_tracker"></a><br><sub>twist_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#kungfubot_tracker"><img src="assets/controllers/kungfubot_tracker.gif" width="130" alt="kungfubot_tracker"></a><br><sub>kungfubot_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#protomotions_tracker-h2h"><img src="assets/controllers/protomotions_tracker.gif" width="130" alt="protomotions_tracker"></a><br><sub>protomotions_tracker</sub></td><td align="center"><a href="docs/guides/sonic.md#4-track-a-reference-motion-joint-mode"><img src="assets/controllers/sonic.gif" width="130" alt="sonic"></a><br><sub>sonic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#supermimic"><img src="assets/controllers/supermimic.gif" width="130" alt="supermimic"></a><br><sub>supermimic</sub></td></tr>
-<tr><td align="center"><a href="docs/guides/motion_tracking.md#blinkmimic"><img src="assets/controllers/blinkmimic.gif" width="130" alt="blinkmimic"></a><br><sub>blinkmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#xmimic"><img src="assets/controllers/xmimic.gif" width="130" alt="xmimic"></a><br><sub>xmimic</sub></td></tr>
+<tr><td align="center"><a href="docs/guides/motion_tracking.md#blinkmimic"><img src="assets/controllers/blinkmimic.gif" width="130" alt="blinkmimic"></a><br><sub>blinkmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#xmimic"><img src="assets/controllers/xmimic.gif" width="130" alt="xmimic"></a><br><sub>xmimic</sub></td><td align="center"><a href="docs/guides/locomotion.md#microduck_loco"><img src="assets/controllers/microduck_loco.gif" width="130" alt="microduck_loco"></a><br><sub>microduck_loco</sub></td></tr>
 </table>
 
 <!-- controller-gallery:end -->
@@ -83,7 +83,7 @@ so the layers above never deal with balance or the vendor control loop.
 > `amo_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `kungfubot_tracker`,
 > `protomotions_tracker`): we tested them on a real robot earlier, and for this release
 > compared each hiWBC controller with RoboJuDo tick for tick in MuJoCo. This release
-> itself, including `sonic`, `supermimic`, `blinkmimic` and the `wbc` layer, has
+> itself, including `sonic`, `supermimic`, `blinkmimic`, `microduck_loco` and the `wbc` layer, has
 > been run in simulation only.
 > Debug in simulation until it works, then move to the real robot step by step:
 > read-only first, then the robot hung on a gantry at low gains, with an e-stop
@@ -127,6 +127,7 @@ hiWBC/
 │       ├── unitree.py       # unitree_loco: velocity-command locomotion
 │       ├── smooth.py        # smooth_loco: velocity-command locomotion with history
 │       ├── amo.py           # amo_loco: velocity + height / torso commands (AMO)
+│       ├── microduck.py     # microduck_loco: Pollen's Microduck (61-D obs.rs layout)
 │       ├── asap.py          # asap_tracker: phase-driven motion tracking
 │       ├── _tracker.py      # shared base of the four trackers below
 │       ├── twist.py         # twist_tracker
@@ -151,7 +152,8 @@ hiWBC/
 
 ## Supported controllers
 
-Velocity-command locomotion (`unitree_loco`, `smooth_loco`, `amo_loco`),
+Velocity-command locomotion (`unitree_loco`, `smooth_loco`, `amo_loco`, and
+`microduck_loco` for Pollen Robotics' Microduck),
 reference-motion tracking (`asap_tracker`, `twist_tracker`, `beyondmimic_tracker`,
 `protomotions_tracker`, `kungfubot_tracker`, `supermimic`, `blinkmimic` with its
 `xmimic` variant) and the SONIC motion-token model (`sonic`). The policies, their

@@ -81,6 +81,9 @@ Core pieces:
     adapter MLP whose output is part of the observation (`adapter_fn`), and a policy
     with a second input of 25 proprio frames. Observes 23 G1 joints, drives 15.
     `load_amo_runners` builds both from the released TorchScript files.
+  - `microduck_loco` (`microduck.py`) — Pollen Robotics' Microduck (not G1): the 61-D
+    observation of its daemon's `obs.rs`, unscaled; target = home + action. 14 joints
+    (the mouth is not a policy joint). Profile `microduck_loco/pollen_microduck`.
   - `asap_tracker`, and `twist`/`beyondmimic`/`protomotions`/`kungfubot` trackers
     (`twist.py`, `beyondmimic.py`, `protomotions.py`, `kungfubot.py`, shared base in
     `_tracker.py`) — **reference-motion-tracking family**.

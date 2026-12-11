@@ -5,6 +5,35 @@ User-facing changes in each hiWBC release, newest first. The format follows
 release may change the API incompatibly; such changes are listed under
 "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.6] - 2026-12-11
+
+A second robot: `microduck_loco` walks Pollen Robotics' Microduck with the
+policies Pollen ships. Needs hiRobot 0.0.13 or later.
+
+### Added
+
+- `microduck_loco` controller and the `microduck_loco/pollen_microduck`
+  profile, for Pollen Robotics' 15-joint Microduck (not a G1). It builds the
+  61-value observation of the robot's own daemon and runs Pollen's ONNX
+  policies (variants `default` = `velstand.onnx`, `walking`, `stand`; download
+  from Hugging Face `pollen-robotics/microduck-policies` into
+  `~/.cache/hiwbc/microduck`, or set `HIWBC_MICRODUCK_MODELS`). Optional
+  `extra["head_pose"]` and `extra["body_pose"]` commands. Runs on hiRobot's
+  `pollen_microduck_mujoco`; not yet tested on the real robot.
+- README gallery: a `microduck_loco` GIF.
+
+### Changed
+
+- **breaking**: needs hiRobot 0.0.13 or later (was 0.0.9), which adds the
+  `pollen_microduck` and `pollen_microduck_mujoco` robots and their assets
+  (`hirobot assets fetch pollen_microduck`).
+- README shortened: controller tables moved to `docs/supported_controllers.md`;
+  architecture text, core concepts and the repository tree to
+  `docs/architecture.md`; Add a new controller to the API reference's Writing a
+  controller. Quick start runs the shipped `g1_sonic` config and shows hiApp.
+  The title has a 👋, and the Chinese README has a Chinese title, authors and
+  affiliations.
+
 ## [0.0.5] - 2026-12-08
 
 `BASE_POSE` behaves better when walking to a goal: a watchdog, standing when
@@ -173,6 +202,7 @@ First public release. Needs hiRobot 0.0.3 or later.
   robot earlier through RoboJuDo); `sonic` matches NVIDIA's C++ deployment and
   `supermimic` matches supermimic_deploy.
 
+[0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.2...v0.0.3
