@@ -1,0 +1,20 @@
+# engineai_rl_lab's AMP walking policy on EngineAI's T800 in MuJoCo (hiRobot's `sim`
+# extra, hiWBC's `onnx` extra). Simulation only.
+#   model:  hirobot assets fetch engineai_t800
+#   policy: the engineai_rl_lab ONNX export (AMP-Flat-T800-v1), renamed
+#           t800_amp_walk.onnx (t800_amp_walk_plane.onnx for the `plane` variant),
+#           under ~/.cache/hiwbc/engineai or $HIWBC_ENGINEAI_MODELS
+#           (docs/guides/locomotion.md#engineai_loco)
+# The policy drives the legs, waist and arms at 100 Hz; the two head joints are
+# direct joints held under PD. It turns while walking, not on the spot.
+defaults: [robots/engineai_t800_mujoco]
+
+sim:
+  realtime: false
+
+layers:
+  - type: wbc
+    profile: engineai_loco/engineai_t800
+    start_seconds: 0.0     # the policy balances from the first tick
+    direct_kp: [100.0, 100.0]   # head yaw, head pitch (training's gains)
+    direct_kd: [1.0, 1.0]

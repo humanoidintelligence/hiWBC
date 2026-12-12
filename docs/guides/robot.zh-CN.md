@@ -134,7 +134,8 @@ hiRobot 的 MuJoCo G1 是真实 G1 的配置加上一层 MuJoCo 覆盖，所以�
   `Action` 里用 `joint_names` + `joint_target` 控制它们。不填该模式本身的字段（`base_velocity`、
   `latent`、`ee_targets`）时只动这些关节，参考和它的超时不变。
 - **速度范围。** `robot.base_velocity_limits` 是 profile 测试过的 `base_velocity` 每个轴的 `(min, max)`，
-  单位同它的取值（没给时为 `None`），用来缩放摇杆。layer 不按它截断。
+  单位同它的取值（没给时为 `None`），用来缩放摇杆。layer 不按它截断。0 总是表示站住；`min` 大于 0
+  （众擎 PM01 的 vx `0.4`）表示更小的非零命令走不起来，所以摇杆要映射到 `[min, max]`，不是 `[0, max]`。
 - **Layer skill。** `stand` 和控制器的行为（behavior，例如 BeyondMimic 的 `dance`）由
   `robot.list_layer_skills()` 列出，用 `robot.run_layer_skill(name)` 启动，用
   `robot.stop_layer_skill()` 结束。行为运行期间 layer 持有命令流，所以直接调用 `send_action` 会抛出

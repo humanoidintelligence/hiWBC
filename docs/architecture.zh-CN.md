@@ -51,10 +51,13 @@ hiWBC/
 │   ├── references/          # ClipPlayer：MotionClip -> 每个 tick 的参考（重采样、朝向、窗口）
 │   └── controllers/         # 平铺：每个文件一个控制器
 │       ├── echo.py          # 无依赖的桩：保持默认姿态
+│       ├── engineai.py      # engineai_loco：众擎 PM01 / T800（1128 维 AMP 行走，15 帧历史）
 │       ├── unitree.py       # unitree_loco：速度命令行走
 │       ├── smooth.py        # smooth_loco：带历史的速度命令行走
 │       ├── amo.py           # amo_loco：速度 + 高度 / 躯干命令（AMO）
 │       ├── microduck.py     # microduck_loco：Pollen 的 Microduck（obs.rs 的 61 维布局）
+│       ├── beni.py          # beni_loco：Mondo 的 Beni（Open-Beni 的 40 维布局，GRU）
+│       ├── roboparty.py     # roboparty_loco：RoboParty 的 RPO / RP1（robolab 观测，多帧堆叠）
 │       ├── asap.py          # asap_tracker：相位驱动的动作跟踪
 │       ├── _tracker.py      # 下面四个跟踪器的共享基类
 │       ├── twist.py         # twist_tracker

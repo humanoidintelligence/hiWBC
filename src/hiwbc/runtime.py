@@ -24,6 +24,7 @@ def load_onnx_runner(
     extra_inputs: dict[str, np.ndarray] | None = None,
     providers: Sequence[str] | None = None,
     num_threads: int | None = None,
+    state: dict[str, str] | None = None,
 ) -> Callable:
     """Build a ``forward_fn`` from an ONNX file.
 
@@ -43,6 +44,10 @@ def load_onnx_runner(
         providers: onnxruntime execution providers. Default: CPU.
         num_threads: If set, intra- and inter-op thread counts. One thread gives
             the steadiest latency for these small models.
+        state: Recurrent state, model input -> model output (e.g. a GRU's
+            ``{"h_in": "h_out"}``). Each call feeds the input what the output
+            returned last call, zeros at first; ``reset()`` sets it back to zeros
+            (``Controller.reset()`` calls it). Such a runner is ``stateful``.
 
     Requires the ``onnx`` extra (``onnxruntime``).
     """
@@ -63,6 +68,22 @@ def load_onnx_runner(
     if unknown:
         raise ValueError(f"{path}: no model input named {unknown}; inputs are {model_inputs}")
     out = output_name or session.get_outputs()[0].name
+    state = dict(state or {})
+    model_outputs = [o.name for o in session.get_outputs()]
+    bad = [n for n in state if n not in model_inputs or n in const] + \
+          [o for o in state.values() if o not in model_outputs]
+    if bad:
+        raise ValueError(f"{path}: state {bad} not a model input -> output pair; "
+                         f"inputs {model_inputs}, outputs {model_outputs}")
+    names = [n for n in names if n not in state]
+    shapes = {i.name: [d if isinstance(d, int) and d > 0 else 1 for d in i.shape]
+              for i in session.get_inputs() if i.name in state}
+    held: dict[str, np.ndarray] = {}
+
+    def reset() -> None:
+        held.update({n: np.zeros(s, np.float32) for n, s in shapes.items()})
+
+    reset()
 
     def run(obs) -> np.ndarray:
         parts = obs if isinstance(obs, tuple) else (obs,)
@@ -70,8 +91,16 @@ def load_onnx_runner(
             raise ValueError(f"expected {len(names)} input(s) {names}, got {len(parts)}")
         feed = {n: np.asarray(x, np.float32).reshape(1, -1) for n, x in zip(names, parts)}
         feed.update(const)
-        return session.run([out], feed)[0].reshape(-1)
+        feed.update(held)
+        wanted = [out, *state.values()]
+        result = session.run(wanted, feed)
+        for (name, _), value in zip(state.items(), result[1:]):
+            held[name] = np.asarray(value, np.float32).reshape(shapes[name])
+        return result[0].reshape(-1)
 
+    if state:
+        run.reset = reset
+        run.stateful = True
     return run
 
 

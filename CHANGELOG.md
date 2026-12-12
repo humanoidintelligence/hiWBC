@@ -5,6 +5,65 @@ User-facing changes in each hiWBC release, newest first. The format follows
 release may change the API incompatibly; such changes are listed under
 "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.7] - 2026-12-12
+
+Three more robot families: Mondo Robotics' Beni, EngineAI's PM01 and T800, and
+RoboParty's Roboto Origin (RPO) and RP1, each with its own walking policy and a
+shipped hiRobot config. Needs hiRobot 0.0.15 or later.
+
+### Added
+
+- `beni_loco` controller and the `beni_loco/mondo_beni` profile, for Mondo
+  Robotics' two-wheeled legged Beni. It runs the GRU policy Open-Beni ships
+  (variants `default` = `policy.onnx`, `best`; copy into `~/.cache/hiwbc/beni`
+  or set `HIWBC_BENI_MODELS`) at 100 Hz, with optional `extra["body_pose"]` and
+  `extra["head_yaw"]` commands. The wheels are velocity-driven. Simulation only:
+  the real Beni balances itself and takes no joint commands.
+- `engineai_loco` controller and the `engineai_loco/engineai_pm01` and
+  `engineai_loco/engineai_t800` profiles, for EngineAI's PM01 and T800. They run
+  engineai_rl_lab's AMP walking policies (ONNX exports you download into
+  `~/.cache/hiwbc/engineai`, or set `HIWBC_ENGINEAI_MODELS`) at 100 Hz, with the
+  head joints as direct joints. They turn while walking, not in place.
+- `roboparty_loco` controller and the `roboparty_loco/rpo` (variants `default`,
+  `amp`) and `roboparty_loco/rp1` (`default`, `rough`) profiles, for RoboParty's
+  Roboto Origin (23 joints) and RP1 (28). The policies are GPL-3.0 and hiWBC does
+  not ship or download them: get them from `roboparty_inference` into
+  `~/.cache/hiwbc/roboparty`, or set `HIWBC_ROBOPARTY_MODELS`.
+- Shipped hiRobot configs `mondo_beni_loco`, `engineai_pm01_loco`,
+  `engineai_t800_loco`, `roboparty_rpo_loco` and `roboparty_rp1_loco`: each robot
+  in MuJoCo with its walking policy as the `wbc` layer (`hiwbc.robot_configs()`,
+  or `make_robot("<name>")`). RP1's model is not in hirobot-assets: clone
+  `rp1_description` into `~/.cache/hirobot/assets/roboparty/rp1_description`, or
+  point the config at a clone with an override.
+- `JointTarget.velocity`: an optional per-joint velocity target, sent as hiRobot's
+  `Action.joint_velocity`. A controller that sets it says
+  `sends_joint_velocity = True`, and `WbcRobot` then refuses a robot that takes no
+  `Action.joint_velocity`.
+- `load_onnx_runner(..., state={"h_in": "h_out"})` carries a recurrent model's
+  state from call to call; `Controller.reset()` sets it back to zeros.
+- `profile_info` and `WbcRobot.base_velocity_limits` give each new walking
+  profile's tested speed range. Known limits: PM01 does not step off below
+  vx 0.3 m/s, so its range is vx 0.4 to 0.8. RP1 `default` waits about 2.5 s
+  before its first step at vx 0.3 (1.1 s at 0.35, 0.5 s at 0.5) and does not
+  step off forward below 0.3.
+- README gallery: `beni_loco`, `engineai_loco` and `roboparty_loco` GIFs, and a
+  More tile linking to the supported controllers.
+
+### Changed
+
+- **breaking**: needs hiRobot 0.0.15 or later (was 0.0.13), which adds the
+  `mondo_beni_mujoco`, `engineai_pm01_mujoco`, `engineai_t800_mujoco`,
+  `roboparty_rpo_mujoco` and `roboparty_rp1_mujoco` robots, their assets, and
+  `Action.joint_velocity`.
+- `velocity_limits` takes any per-axis `(min, max)` with `min <= max`. Before,
+  `min` had to be at most 0 and `max` at least 0. A `min` above 0 says smaller
+  non-zero commands do not move the robot; 0 still means stand.
+- `WbcRobot` refuses an embodiment with no joints (a base that takes
+  `BASE_VELOCITY` directly, such as hiRobot's `mondo_beni_real`), with a
+  `ValueError` that says so.
+- README gallery: `smooth_loco` and `amo_loco` left the wall to make room;
+  the last row shows the robots other than G1.
+
 ## [0.0.6] - 2026-12-11
 
 A second robot: `microduck_loco` walks Pollen Robotics' Microduck with the
@@ -202,6 +261,7 @@ First public release. Needs hiRobot 0.0.3 or later.
   robot earlier through RoboJuDo); `sonic` matches NVIDIA's C++ deployment and
   `supermimic` matches supermimic_deploy.
 
+[0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.3...v0.0.4

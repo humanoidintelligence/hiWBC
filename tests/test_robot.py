@@ -23,7 +23,7 @@ from hirobot.drivers.sim.toy.driver import ToyRobot
 
 from hiwbc.controllers.echo import EchoController
 from hiwbc.robot import WbcRobot
-from hiwbc.types import BehaviorSpec, Reference, ReferenceKind
+from hiwbc.types import BehaviorSpec, JointTarget, Reference, ReferenceKind
 
 
 def _act(**kw) -> Action:
@@ -190,8 +190,10 @@ def test_base_velocity_limits_come_from_the_controller():
     lim = ((-0.5, 1.0), (-0.3, 0.3), (-1.0, 1.0))
     robot, _ = _robot(Recorder(velocity_limits=lim))
     assert robot.base_velocity_limits == lim
-    with pytest.raises(ValueError, match="min <= 0 <= max"):
-        Recorder(velocity_limits=((0.1, 1.0), (-0.3, 0.3), (-1.0, 1.0)))
+    one_way = ((0.4, 0.8), (0.0, 0.0), (-0.5, 0.5))      # PM01: no walking below vx 0.4
+    assert Recorder(velocity_limits=one_way).velocity_limits == one_way
+    with pytest.raises(ValueError, match="min <= max"):
+        Recorder(velocity_limits=((1.0, 0.1), (-0.3, 0.3), (-1.0, 1.0)))
 
 
 def test_robot_configs_are_shipped_and_load():
@@ -205,6 +207,9 @@ def test_robot_configs_are_shipped_and_load():
         layers = load_config(str(path))["layers"]
         assert [entry["type"] for entry in layers] == ["wbc"], name
         assert hiwbc.get_profile(layers[0]["profile"])
+    # one loco config per non-G1 robot hiApp drives with BASE_VELOCITY
+    assert {"mondo_beni_loco", "engineai_pm01_loco", "engineai_t800_loco",
+            "roboparty_rpo_loco", "roboparty_rp1_loco"} <= set(configs)
 
 
 def test_robot_configs_are_found_by_name_through_the_entry_point():
@@ -847,3 +852,57 @@ def test_stale_check_can_be_turned_off():
     assert robot.fault is None
     with pytest.raises(ValueError, match="stale_s"):
         WbcRobot(_FrozenToy(_emb()), controller=Recorder(), stale_s=0.0)
+
+
+
+class _Wheeled(Recorder):
+    """Recorder that also sets a velocity target on j1 and j3 (wheel-style)."""
+
+    sends_joint_velocity = True
+
+    def step(self, state, reference):
+        t = super().step(state, reference)
+        return JointTarget(position=t.position, kp=t.kp, kd=t.kd,
+                           velocity=np.array([0.0, 1.5, 0.0, -2.0], np.float32))
+
+
+def test_velocity_targets_need_a_robot_that_takes_joint_velocity():
+    inner = make_robot(_cfg())                       # ToyRobot: no per-joint velocity target
+    with pytest.raises(ValueError, match="joint_velocity"):
+        WbcRobot(inner, controller=_Wheeled(), start_seconds=0.1)
+
+
+@pytest.mark.skipif("joint_velocity" not in Action.model_fields,
+                    reason="this hirobot has no Action.joint_velocity")
+def test_velocity_targets_reach_action_joint_velocity(monkeypatch):
+    inner = make_robot(_cfg())
+    monkeypatch.setattr(ToyRobot, "accepts_joint_velocity", True, raising=False)   # the body
+    sent: list[Action] = []
+    real = inner.send_action
+    monkeypatch.setattr(inner, "send_action", lambda a: (sent.append(a), real(a))[1])
+    robot = WbcRobot(inner, controller=_Wheeled(), start_seconds=0.1)
+    robot.connect()
+    robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, base_velocity=[0.1, 0, 0]))
+    a = sent[-1]
+    assert a.mode == ControlMode.PD
+    np.testing.assert_allclose(a.joint_velocity, [0, 1.5, 0, -2.0, 0, 0])   # direct joints 0
+    assert all(x.joint_velocity is None for x in sent[:5])                  # the start ramp sends none
+
+
+def test_no_velocity_target_sends_no_joint_velocity(monkeypatch):
+    robot, inner = _robot()
+    sent: list[Action] = []
+    real = inner.send_action
+    monkeypatch.setattr(inner, "send_action", lambda a: (sent.append(a), real(a))[1])
+    robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, base_velocity=[0.1, 0, 0]))
+    assert getattr(sent[-1], "joint_velocity", None) is None
+
+
+def test_a_robot_without_joints_is_refused():
+    """hiRobot's mondo_beni_real is a base with no joints over the firmware's balancing:
+    WbcRobot has nothing to drive there and says so at construction."""
+    cfg = {"assembly": {"name": "base-only", "parts": {"body": {
+        "device": "body", "control_hz": 50, "floating_base": True, "joints": [],
+        "driver": {"type": "toy", "mobile_base": True}}}}}
+    with pytest.raises(ValueError, match="no joints; it takes base commands directly"):
+        WbcRobot(make_robot(cfg), controller=Recorder())

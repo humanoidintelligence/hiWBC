@@ -14,9 +14,9 @@
 
 <table>
 <tr><td colspan="5" align="center"><img src="assets/real/photo_1.png" width="172" height="104" alt="Humanoid robots performing whole-body motions (1)"><img src="assets/real/photo_2.png" width="172" height="104" alt="Humanoid robots performing whole-body motions (2)"><img src="assets/real/photo_3.png" width="165" height="104" alt="Humanoid robots performing whole-body motions (3)"><img src="assets/real/photo_4.png" width="157" height="104" alt="Humanoid robots performing whole-body motions (4)"><img src="assets/real/photo_5.png" width="92" height="104" alt="Humanoid robots performing whole-body motions (5)"></td></tr>
-<tr><td align="center"><a href="docs/guides/locomotion.zh-CN.md#unitree_locounitree_rl_gym带步态"><img src="assets/controllers/unitree_loco.gif" width="130" alt="unitree_loco"></a><br><sub>unitree_loco</sub></td><td align="center"><a href="docs/guides/locomotion.zh-CN.md#smooth_loco"><img src="assets/controllers/smooth_loco.gif" width="130" alt="smooth_loco"></a><br><sub>smooth_loco</sub></td><td align="center"><a href="docs/guides/locomotion.zh-CN.md#amo_loco"><img src="assets/controllers/amo_loco.gif" width="130" alt="amo_loco"></a><br><sub>amo_loco</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#asap_tracker"><img src="assets/controllers/asap_tracker.gif" width="130" alt="asap_tracker"></a><br><sub>asap_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#beyondmimic_tracker"><img src="assets/controllers/beyondmimic_tracker.gif" width="130" alt="beyondmimic_tracker"></a><br><sub>beyondmimic_tracker</sub></td></tr>
-<tr><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#twist_tracker"><img src="assets/controllers/twist_tracker.gif" width="130" alt="twist_tracker"></a><br><sub>twist_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#kungfubot_tracker"><img src="assets/controllers/kungfubot_tracker.gif" width="130" alt="kungfubot_tracker"></a><br><sub>kungfubot_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#protomotions_trackerh2h"><img src="assets/controllers/protomotions_tracker.gif" width="130" alt="protomotions_tracker"></a><br><sub>protomotions_tracker</sub></td><td align="center"><a href="docs/guides/sonic.zh-CN.md#4-跟踪参考动作joint-模式"><img src="assets/controllers/sonic.gif" width="130" alt="sonic"></a><br><sub>sonic</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#supermimic"><img src="assets/controllers/supermimic.gif" width="130" alt="supermimic"></a><br><sub>supermimic</sub></td></tr>
-<tr><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#blinkmimic"><img src="assets/controllers/blinkmimic.gif" width="130" alt="blinkmimic"></a><br><sub>blinkmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#xmimic"><img src="assets/controllers/xmimic.gif" width="130" alt="xmimic"></a><br><sub>xmimic</sub></td><td align="center"><a href="docs/guides/locomotion.zh-CN.md#microduck_loco"><img src="assets/controllers/microduck_loco.gif" width="130" alt="microduck_loco"></a><br><sub>microduck_loco</sub></td></tr>
+<tr><td align="center"><a href="docs/guides/locomotion.zh-CN.md#unitree_locounitree_rl_gym带步态"><img src="assets/controllers/unitree_loco.gif" width="130" alt="unitree_loco"></a><br><sub>unitree_loco</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#asap_tracker"><img src="assets/controllers/asap_tracker.gif" width="130" alt="asap_tracker"></a><br><sub>asap_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#beyondmimic_tracker"><img src="assets/controllers/beyondmimic_tracker.gif" width="130" alt="beyondmimic_tracker"></a><br><sub>beyondmimic_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#twist_tracker"><img src="assets/controllers/twist_tracker.gif" width="130" alt="twist_tracker"></a><br><sub>twist_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#kungfubot_tracker"><img src="assets/controllers/kungfubot_tracker.gif" width="130" alt="kungfubot_tracker"></a><br><sub>kungfubot_tracker</sub></td></tr>
+<tr><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#protomotions_trackerh2h"><img src="assets/controllers/protomotions_tracker.gif" width="130" alt="protomotions_tracker"></a><br><sub>protomotions_tracker</sub></td><td align="center"><a href="docs/guides/sonic.zh-CN.md#4-跟踪参考动作joint-模式"><img src="assets/controllers/sonic.gif" width="130" alt="sonic"></a><br><sub>sonic</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#supermimic"><img src="assets/controllers/supermimic.gif" width="130" alt="supermimic"></a><br><sub>supermimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#blinkmimic"><img src="assets/controllers/blinkmimic.gif" width="130" alt="blinkmimic"></a><br><sub>blinkmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.zh-CN.md#xmimic"><img src="assets/controllers/xmimic.gif" width="130" alt="xmimic"></a><br><sub>xmimic</sub></td></tr>
+<tr><td align="center"><a href="docs/guides/locomotion.zh-CN.md#engineai_loco"><img src="assets/controllers/engineai_loco.gif" width="130" alt="engineai_loco"></a><br><sub>engineai_loco</sub></td><td align="center"><a href="docs/guides/locomotion.zh-CN.md#roboparty_loco"><img src="assets/controllers/roboparty_loco.gif" width="130" alt="roboparty_loco"></a><br><sub>roboparty_loco</sub></td><td align="center"><a href="docs/guides/locomotion.zh-CN.md#microduck_loco"><img src="assets/controllers/microduck_loco.gif" width="130" alt="microduck_loco"></a><br><sub>microduck_loco</sub></td><td align="center"><a href="docs/guides/locomotion.zh-CN.md#beni_loco"><img src="assets/controllers/beni_loco.gif" width="130" alt="beni_loco"></a><br><sub>beni_loco</sub></td><td align="center"><a href="docs/supported_controllers.zh-CN.md"><img src="assets/controllers/more.png" width="130" alt="查看全部 →"></a><br><sub><a href="docs/supported_controllers.zh-CN.md">查看全部 →</a></sub></td></tr>
 </table>
 
 <!-- controller-gallery:end -->
@@ -70,7 +70,7 @@ hiWBC 是人形机器人的**全身控制**层。它接收一条高层命令（�
 > [RoboJuDo](https://github.com/HansZ8/RoboJuDo) 部署的 policy（`unitree_loco`、`smooth_loco`、`amo_loco`、
 > `asap_tracker`、`twist_tracker`、`beyondmimic_tracker`、`kungfubot_tracker`、`protomotions_tracker`）我们之前
 > 已在真机上测试过；这次又在 MuJoCo 中把每个 hiWBC 控制器与 RoboJuDo 逐 tick 对比过。这一版本身，包括
-> `sonic`、`supermimic`、`blinkmimic`、`microduck_loco` 和 `wbc` layer，只在仿真中运行过。
+> `sonic`、`supermimic`、`blinkmimic`、`microduck_loco`、`beni_loco`、`engineai_loco`、`roboparty_loco` 和 `wbc` layer，只在仿真中运行过。
 > 先在仿真中调试到能用，再一步步转到真机：先只读，再把机器人吊在龙门架上用低增益
 > 运行，急停放在手边，机器人够得着的范围内不站人。在硬件上，`wbc` layer 会先插值到控制器的默认姿态再交给
 > 控制器，命令停止时保持站立，出现故障时进入阻尼（[指南](docs/guides/robot.zh-CN.md)）；这些都代替不了
@@ -106,10 +106,13 @@ hiWBC/
 │   ├── references/          # ClipPlayer：MotionClip -> 每个 tick 的参考（重采样、朝向、窗口）
 │   └── controllers/         # 平铺：每个文件一个控制器
 │       ├── echo.py          # 无依赖的桩：保持默认姿态
+│       ├── engineai.py      # engineai_loco：众擎 PM01 / T800（1128 维 AMP 行走，15 帧历史）
 │       ├── unitree.py       # unitree_loco：速度命令行走
 │       ├── smooth.py        # smooth_loco：带历史的速度命令行走
 │       ├── amo.py           # amo_loco：速度 + 高度 / 躯干命令（AMO）
 │       ├── microduck.py     # microduck_loco：Pollen 的 Microduck（obs.rs 的 61 维布局）
+│       ├── beni.py          # beni_loco：Mondo 的 Beni（Open-Beni 的 40 维布局，GRU）
+│       ├── roboparty.py     # roboparty_loco：RoboParty 的 RPO / RP1（robolab 观测，多帧堆叠）
 │       ├── asap.py          # asap_tracker：相位驱动的动作跟踪
 │       ├── _tracker.py      # 下面四个跟踪器的共享基类
 │       ├── twist.py         # twist_tracker
@@ -134,7 +137,7 @@ hiWBC/
 
 ## 支持的控制器
 
-速度命令行走（`unitree_loco`、`smooth_loco`、`amo_loco`，以及 Pollen Robotics Microduck 用的 `microduck_loco`）、参考动作跟踪（`asap_tracker`、`twist_tracker`、
+速度命令行走（`unitree_loco`、`smooth_loco`、`amo_loco`，以及 Pollen Robotics Microduck 用的 `microduck_loco`、仿真里 Mondo Robotics Beni 用的 `beni_loco`、众擎 PM01 和 T800 用的 `engineai_loco`、RoboParty Roboto Origin 和 RP1 用的 `roboparty_loco`）、参考动作跟踪（`asap_tracker`、`twist_tracker`、
 `beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`、`supermimic`、`blinkmimic` 及其 `xmimic`
 variant），以及 SONIC 的 motion token 模型（`sonic`）。各控制器的 policy、观测和参考见
 [支持的控制器](docs/supported_controllers.zh-CN.md)。

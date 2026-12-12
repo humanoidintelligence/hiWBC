@@ -56,10 +56,13 @@ hiWBC/
 │   ├── references/          # ClipPlayer: MotionClip -> per-tick reference (resample, heading, windows)
 │   └── controllers/         # flat: one controller per file
 │       ├── echo.py          # dependency-free stub: holds the default pose
+│       ├── engineai.py      # engineai_loco: EngineAI PM01 / T800 (1128-D AMP walk, 15-frame history)
 │       ├── unitree.py       # unitree_loco: velocity-command locomotion
 │       ├── smooth.py        # smooth_loco: velocity-command locomotion with history
 │       ├── amo.py           # amo_loco: velocity + height / torso commands (AMO)
 │       ├── microduck.py     # microduck_loco: Pollen's Microduck (61-D obs.rs layout)
+│       ├── beni.py          # beni_loco: Mondo's Beni (40-D Open-Beni layout, GRU)
+│       ├── roboparty.py     # roboparty_loco: RoboParty RPO / RP1 (robolab obs, stacked)
 │       ├── asap.py          # asap_tracker: phase-driven motion tracking
 │       ├── _tracker.py      # shared base of the four trackers below
 │       ├── twist.py         # twist_tracker

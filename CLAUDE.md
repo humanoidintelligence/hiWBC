@@ -84,6 +84,20 @@ Core pieces:
   - `microduck_loco` (`microduck.py`) — Pollen Robotics' Microduck (not G1): the 61-D
     observation of its daemon's `obs.rs`, unscaled; target = home + action. 14 joints
     (the mouth is not a policy joint). Profile `microduck_loco/pollen_microduck`.
+  - `beni_loco` (`beni.py`) — Mondo Robotics' Beni (not G1, simulation only): the 40-D
+    Open-Beni observation incl. the head gyro (`state.extra["head_angular_velocity"]`);
+    a GRU (`load_onnx_runner(state=...)`) at 100 Hz. Wheels are velocity targets
+    (`JointTarget.velocity` -> `Action.joint_velocity`). Profile `beni_loco/mondo_beni`;
+    head_roll_joint is a direct joint (`direct_kp=[2.0]`, `direct_kd=[0.0]`).
+  - `engineai_loco` (`engineai.py`) — EngineAI PM01 / T800 (not G1): engineai_rl_lab's AMP
+    walk, the native SDK `RlLabRunner` layout: 1128-D, 15 frames per term, term-major,
+    oldest first, command last. Profiles `engineai_loco/engineai_pm01`, `engineai_t800`;
+    head joints are direct joints (PM01 `[50]`/`[0.3]`, T800 `[100, 100]`/`[1, 1]`).
+  - `roboparty_loco` (`roboparty.py`) — RoboParty's Roboto Origin (RPO, 23 joints) and
+    RP1 (28): robolab's policy observation, 3 or 10 frames stacked frame- or term-major;
+    target = default + 0.25 a. Profiles `roboparty_loco/rpo` (`default`, `amp`) and
+    `roboparty_loco/rp1` (`default`, `rough`). The ONNX are GPL-3.0: never commit them,
+    and take no code from `roboparty_inference` (values from its configs only).
   - `asap_tracker`, and `twist`/`beyondmimic`/`protomotions`/`kungfubot` trackers
     (`twist.py`, `beyondmimic.py`, `protomotions.py`, `kungfubot.py`, shared base in
     `_tracker.py`) — **reference-motion-tracking family**.

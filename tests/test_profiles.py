@@ -274,6 +274,8 @@ def test_profile_interface(name):
         for g in (ctrl.kp, ctrl.kd):
             assert g is None or (g.shape == (n,) and np.all(g >= 0))
         state = _state(len(ctrl.obs_joint_names), yaw=0.7)
+        # Sensors some controllers need from the driver's Observation.extra (beni_loco: head gyro).
+        state.extra["head_angular_velocity"] = np.zeros(3, np.float32)
         for b in ctrl.behaviors:
             assert b.start_pos is None or len(b.start_pos) == n
         try:

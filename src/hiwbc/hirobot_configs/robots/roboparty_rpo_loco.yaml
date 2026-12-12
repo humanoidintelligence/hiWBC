@@ -1,0 +1,17 @@
+# RoboParty's walking policy on Roboto Origin (RPO, 23 joints) in MuJoCo (hiRobot's
+# `sim` extra, hiWBC's `onnx` extra). Simulation only.
+#   model:  hirobot assets fetch roboparty_rpo
+#   policy: roboparty_inference's robots/rpo/models/policy.onnx (and policy_amp.onnx for the
+#           `amp` variant) under ~/.cache/hiwbc/roboparty/rpo, or $HIWBC_ROBOPARTY_MODELS.
+#           GPL-3.0: download it yourself (docs/guides/locomotion.md#roboparty_loco).
+# The policy drives all 23 joints at 50 Hz. From standstill it steps off in about 0.6 s
+# at vx 0.3 and 0.5 s at 0.5 (RP1 waits longer; docs/guides/locomotion.md#roboparty_loco).
+defaults: [robots/roboparty_rpo_mujoco]
+
+sim:
+  realtime: false
+
+layers:
+  - type: wbc
+    profile: roboparty_loco/rpo
+    start_seconds: 0.0     # required: PD alone at the default pose falls in ~1.5 s

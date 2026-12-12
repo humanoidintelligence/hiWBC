@@ -160,7 +160,9 @@ Rules that apply to every mode:
   `latent`, `ee_targets`) to move only them: the reference and its timeout stay.
 - **Speed range.** `robot.base_velocity_limits` is the per-axis `(min, max)` of
   `base_velocity` the profile was tested at, in its units (`None` if not given),
-  for scaling a joystick. The layer does not clamp to it.
+  for scaling a joystick. The layer does not clamp to it. 0 always means stand; a
+  `min` above 0 (EngineAI PM01's vx `0.4`) means a smaller non-zero command does not
+  move the robot, so map the joystick into `[min, max]`, not `[0, max]`.
 - **Layer skills.** `stand` and the controller's behaviors (for example
   BeyondMimic's `dance`) are listed by `robot.list_layer_skills()` and started
   with `robot.run_layer_skill(name)`; `robot.stop_layer_skill()` ends one. While

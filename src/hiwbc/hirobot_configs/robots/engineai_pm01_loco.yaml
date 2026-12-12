@@ -1,0 +1,20 @@
+# engineai_rl_lab's AMP walking policy on EngineAI's PM01 in MuJoCo (hiRobot's `sim`
+# extra, hiWBC's `onnx` extra). Simulation only.
+#   model:  hirobot assets fetch engineai_pm01
+#   policy: the engineai_rl_lab ONNX export (AMP-Flat-PM01-v1), renamed
+#           pm01_amp_walk.onnx, under ~/.cache/hiwbc/engineai or $HIWBC_ENGINEAI_MODELS
+#           (docs/guides/locomotion.md#engineai_loco)
+# The policy drives the legs, waist and arms at 100 Hz; the head joint is a direct
+# joint held under PD. It turns while walking, not on the spot. It does not step off below
+# vx 0.3 m/s; velocity_limits gives vx (0.4, 0.8) (docs/guides/locomotion.md#engineai_loco).
+defaults: [robots/engineai_pm01_mujoco]
+
+sim:
+  realtime: false
+
+layers:
+  - type: wbc
+    profile: engineai_loco/engineai_pm01
+    start_seconds: 0.0     # the policy balances from the first tick
+    direct_kp: [50.0]      # head_yaw (the SDK runner's head gains)
+    direct_kd: [0.3]

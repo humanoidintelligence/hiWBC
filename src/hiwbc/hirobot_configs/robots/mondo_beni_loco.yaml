@@ -1,0 +1,19 @@
+# Open-Beni's balance-and-drive GRU on Mondo Robotics' Beni in MuJoCo (hiRobot's
+# `sim` extra, hiWBC's `onnx` extra). Simulation only: the policy is not tested on
+# the real robot.
+#   model:  hirobot assets fetch mondo_beni
+#   policy: Open-Beni's assets/models/policy.onnx (and policy_best.onnx for the
+#           `best` variant) under ~/.cache/hiwbc/beni, or $HIWBC_BENI_MODELS
+# The policy drives the legs, wheels and head yaw at 100 Hz; head_roll_joint is a
+# direct joint held under PD. Velocity commands: vx and wz (Beni has no vy).
+defaults: [robots/mondo_beni_mujoco]
+
+sim:
+  realtime: false
+
+layers:
+  - type: wbc
+    profile: beni_loco/mondo_beni
+    start_seconds: 0.0     # the policy balances from the first tick; PD alone tips over
+    direct_kp: [2.0]       # head_roll_joint
+    direct_kd: [0.0]

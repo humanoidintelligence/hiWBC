@@ -198,6 +198,11 @@ class WbcRobot(Layer):
         self.controller = ctrl
         emb = inner.embodiment
         names = list(emb.joint_names)
+        if not names:
+            # e.g. hiRobot's mondo_beni_real: a base driven by BASE_VELOCITY, balanced by
+            # its firmware. There is nothing for a whole-body controller to drive.
+            raise ValueError(f"the {emb.name} embodiment has no joints; it takes base commands "
+                             f"directly, so drive it without WbcRobot")
         try:
             self._act_map = DofMap(names, ctrl.joint_names)
             self._obs_map = DofMap(names, ctrl.obs_joint_names)
@@ -211,6 +216,10 @@ class WbcRobot(Layer):
         if period is not None and abs(float(period) - self.dt) > 1e-9:
             raise ValueError(f"{type(inner).__name__} runs at {period} s per send, the controller "
                              f"at {self.dt} s; set the embodiment's control_hz to {1 / self.dt:g}")
+        if ctrl.sends_joint_velocity and not (
+                "joint_velocity" in Action.model_fields and getattr(inner, "accepts_joint_velocity", False)):
+            raise ValueError(f"{type(ctrl).__name__} sends joint velocity targets (wheels), but "
+                             f"{type(inner).__name__} takes no Action.joint_velocity")
         if timeout_s <= 0 or start_seconds < 0:
             raise ValueError("timeout_s must be positive and start_seconds non-negative")
         self.timeout_s = float(timeout_s)
@@ -297,6 +306,7 @@ class WbcRobot(Layer):
         self._ramp: dict | None = None
         self._last_target: np.ndarray | None = None   # controller order
         self._last_kp = self._last_kd = None
+        self._last_velocity: np.ndarray | None = None
         self._direct_target = np.zeros(len(self._direct))
         self._direct_cmd_kp: np.ndarray | None = None
         self._direct_cmd_kd: np.ndarray | None = None
@@ -785,6 +795,7 @@ class WbcRobot(Layer):
         self._track_base(obs)
         ctrl = self.controller
         kp, kd = ctrl.kp, ctrl.kd
+        velocity = None
         if self._mode == "ramp":
             r = self._ramp
             r["i"] += 1
@@ -814,18 +825,21 @@ class WbcRobot(Layer):
                     target = ctrl.step(state, ref)
                 except ForwardTimeout as e:
                     self._count_miss(e)          # raises after max_missed_ticks in a row
-                    self._send_pd(self._last_target, self._last_kp, self._last_kd)
+                    self._send_pd(self._last_target, self._last_kp, self._last_kd,
+                                  self._last_velocity)
                     self._ticks += 1
                     return
                 ms = (time.perf_counter() - t0) * 1e3
                 self._step_ms_max = max(self._step_ms_max, ms)
                 self._count_timing(ms)
                 position, kp, kd = target.position, target.kp, target.kd
+                velocity = target.velocity
                 if self._mode == "clip":
                     self._player.advance()
         self._last_target = np.asarray(position, float)
         self._last_kp, self._last_kd = kp, kd
-        self._send_pd(self._last_target, kp, kd)
+        self._last_velocity = velocity
+        self._send_pd(self._last_target, kp, kd, velocity)
         self._ticks += 1
 
     def _count_miss(self, exc: ForwardTimeout) -> None:
@@ -852,7 +866,7 @@ class WbcRobot(Layer):
         else:
             self._missed = 0
 
-    def _send_pd(self, position, kp, kd) -> None:
+    def _send_pd(self, position, kp, kd, velocity=None) -> None:
         full = np.zeros(len(self.embodiment.joint_names))
         full[self._direct_idx] = self._direct_target
         q = self._act_map.scatter(np.asarray(position, float), default=full)
@@ -866,10 +880,18 @@ class WbcRobot(Layer):
                 d[self._direct_idx] = src
             return self._act_map.scatter(np.asarray(ctrl_g, float), default=d)
 
+        fields = {}
+        if velocity is not None:
+            # Wheel-style velocity targets (JointTarget.velocity); direct joints get 0.
+            if "joint_velocity" not in Action.model_fields:
+                raise RuntimeError("the controller sends joint velocity targets, but this "
+                                   "hirobot's Action has no joint_velocity field")
+            fields["joint_velocity"] = self._act_map.scatter(
+                np.asarray(velocity, float), default=np.zeros(len(full)))
         self.inner.send_action(Action(
             mode=ControlMode.PD, joint_target=q,
             kp=gains(kp, self._direct_cmd_kp, self._direct_kp),
-            kd=gains(kd, self._direct_cmd_kd, self._direct_kd)))
+            kd=gains(kd, self._direct_cmd_kd, self._direct_kd), **fields))
 
     def _tick_or_fail(self) -> None:
         try:

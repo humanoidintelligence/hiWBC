@@ -40,6 +40,9 @@ class Controller(ABC):
     #: Keyword arguments for the ``ClipPlayer`` that feeds this controller
     #: (``ClipPlayer(clip, ctrl.control_dt, **ctrl.clip_player_options)``).
     clip_player_options: ClassVar[dict[str, Any]] = {}
+    #: Whether :meth:`step` sets ``JointTarget.velocity`` (e.g. velocity-driven wheels).
+    #: ``WbcRobot`` then needs a robot that takes ``Action.joint_velocity``.
+    sends_joint_velocity: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -99,8 +102,10 @@ class Controller(ABC):
         self.velocity_limits = None
         if velocity_limits is not None:
             lim = np.asarray(velocity_limits, dtype=float)
-            if lim.shape != (3, 2) or not np.all(lim[:, 0] <= 0) or not np.all(lim[:, 1] >= 0):
-                raise ValueError("velocity_limits must be three (min, max) pairs with min <= 0 <= max")
+            # 0 always means stand. A min above 0 (or a max below 0) says that smaller
+            # non-zero commands do not move the robot (EngineAI PM01 below vx 0.3).
+            if lim.shape != (3, 2) or not np.all(lim[:, 0] <= lim[:, 1]):
+                raise ValueError("velocity_limits must be three (min, max) pairs with min <= max")
             self.velocity_limits = tuple((float(a), float(b)) for a, b in lim)
         # A scalar, or one scale per joint (e.g. SONIC's effort-limit / stiffness scale).
         action_scale = np.asarray(action_scale, dtype=np.float32)

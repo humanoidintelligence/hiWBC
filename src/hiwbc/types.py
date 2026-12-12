@@ -65,12 +65,15 @@ class JointTarget:
 
     ``position`` is the full-body PD target in the controller's joint order.
     ``kp`` / ``kd`` are optional per-joint gain overrides; when ``None`` the
-    robot keeps its configured gains.
+    robot keeps its configured gains. ``velocity`` is an optional per-joint
+    velocity target for the PD (``kd * (velocity - dq)``), zero when ``None``;
+    a wheel driven with ``kp = 0`` is a velocity servo through it.
     """
 
     position: np.ndarray                     # (num_actions,)
     kp: np.ndarray | None = None
     kd: np.ndarray | None = None
+    velocity: np.ndarray | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
 

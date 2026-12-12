@@ -12,8 +12,10 @@
 | `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | `smooth/for_test-2000-jit.pt` | 21 个 |
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | `amo/amo_jit.pt` + `adapter_jit.pt` + `adapter_norm_stats.pt` | 驱动 15 个，观测 23 个 |
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck)（Pollen Robotics，不是 G1） | [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) 的 `velstand.onnx` | 小鸭 15 个中的 14 个 |
+| `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni)（Mondo Robotics 的 Beni，不是 G1；只用于仿真） | Open-Beni `assets/models/` 的 `policy.onnx` | Beni 8 个中的 7 个 |
+| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin 和 RP1（不是 G1） | [roboparty_inference](https://github.com/Roboparty/roboparty_inference) 的 `policy.onnx`（GPL-3.0，需自行下载） | 全部 23 个（RPO）/ 28 个（RP1） |
 
-全部以 50 Hz 运行。下文的关节名省略了 `_joint` 后缀。
+除 `beni_loco`（100 Hz）外都以 50 Hz 运行。下文的关节名省略了 `_joint` 后缀。
 
 ## 关节顺序
 
@@ -263,6 +265,259 @@ robot = WbcRobot(make_robot("pollen_microduck_mujoco"), "microduck_loco/pollen_m
 
 跟踪速度大约是命令的一半，和 Pollen 自己的评测一致。从静止起步要 vx 至少 0.3 m/s 或者转向；走起来以后能跟
 低速和后退命令。所有测试中都没有横移。
+
+## `beni_loco`
+
+[Mondo Robotics 的 Beni](https://github.com/Mondo-Robotics/Open-Beni)：两轮自平衡的轮腿机器人，带相机云台，
+站立时机身高约 0.11 m。profile 跑的是 Open-Beni 自带的策略（`assets/models/policy.onnx`，MIT，读自提交 `4545b86`），
+这是一个 GRU，隐状态由 hiWBC 每拍往下传。ONNX 放到 `~/.cache/hiwbc/beni/`，或者设 `HIWBC_BENI_MODELS`。
+hiRobot 的 `mondo_beni_mujoco` 要先下载 Beni 的 MJCF：`hirobot assets fetch mondo_beni`。
+
+```python
+from hirobot import make_robot
+from hiwbc.robot import WbcRobot
+
+robot = WbcRobot(make_robot("mondo_beni_mujoco"), "beni_loco/mondo_beni",
+                 direct_kp=[2.0], direct_kd=[0.0])     # head_roll_joint，和训练时一样
+```
+
+| 变体 | 文件 |
+|---|---|
+| `default` | `policy.onnx` |
+| `best` | `policy_best.onnx`，仓库里最佳检查点的导出 |
+
+参考是 `VELOCITY` `[vx, vy, wz]`。Beni 不能横移，所以忽略 `vy`。和 Open-Beni 的浏览器端一样，命令每拍最多向参考靠近
+0.03 m/s（vx）和 0.06 rad/s（wz）。策略跑 100 Hz，即训练时的频率（MuJoCo timestep 0.002 s，decimation 5）。
+
+观测是 `beni_velocity_flat_env_cfg.py` 的 40 维布局（`POLICY_OBSERVATION_LAYOUT`），和 `web/game/physics.mjs` 相同：
+
+| 下标 | 内容 | 宽度 |
+|---|---|---|
+| 0 | `base_ang_vel`（机身系） | 3 |
+| 3 | 投影重力 | 3 |
+| 6 | 命令 `vx, 0, wz`（经过斜坡） | 3 |
+| 9 | `dof_pos - default_pos`：L1 R1 head_yaw L2 R2 | 5 |
+| 14 | `dof_vel`：L1 R1 head_yaw L2 R2 LW RW | 7 |
+| 21 | 上一拍动作（原始输出） | 7 |
+| 28 | 身体姿态 `pitch, roll, height`，取自 `extra["body_pose"]`，默认 `0, 0, 0.11`，裁到训练范围 | 3 |
+| 31 | 云台 `yaw, 1`，取自 `extra["head_yaw"]`，默认 0 | 2 |
+| 33 | 头部陀螺，`state.extra["head_angular_velocity"]`（profile 选项 `head_gyro_key` 可改） | 3 |
+| 36 | 跳跃命令，全 0 | 4 |
+
+动作顺序是 `L1 R1 L2 R2 LW RW head_yaw`。髋和膝是 `default + 0.25 a`，head_yaw 是 `0.5 a`。轮子用速度控制，
+目标 `20 a` rad/s、kp 0，由 `WbcRobot` 通过 `Action.joint_velocity` 发出，机器人必须接受这个字段（hiRobot 的 MuJoCo
+驱动接受）。增益是训练时的 PD：髋膝 kp 0.5、kd 0.02；轮 kp 0、kd 0.004；head_yaw kp 3、kd 0.05。`head_roll_joint`
+不是策略关节，由 `WbcRobot` 当直控关节保持。
+
+在 hiRobot 的 `mondo_beni_mujoco` 上，各段连续跑，每段 5 s，速度取每段后 3 s 的平均：
+
+| 段 | `default` | `best` |
+|---|---|---|
+| 站立 | 倾 ≤ 2.5°，漂 0.09 m/s | 倾 ≤ 2.1°，0.03 m/s |
+| vx 0.3 | 0.35 m/s，倾 ≤ 2.5° | 0.33 m/s，倾 ≤ 1.9° |
+| vx 0.5 | 0.50 m/s，倾 ≤ 2.0° | 0.54 m/s，倾 ≤ 1.6° |
+| wz +1.0 | +1.01 rad/s，倾 ≤ 2.7° | +0.92 rad/s，倾 ≤ 2.1° |
+| wz -1.0 | -1.00 rad/s，倾 ≤ 0.8° | -0.84 rad/s，倾 ≤ 2.0° |
+
+两个变体都没倒，机身最低 0.106 m（站立约 0.11 m）。只用 PD 保持默认姿态，Beni 几秒内就会倒。
+
+两个变体的 `velocity_limits` 都是 `vx [-1.5, 1.5]、vy 0、wz [-3, 3]`（每条命令
+从静止跑 5 s，速度取后 3 s）。每个端点和四个角（vx ±1.5 同时 wz ±3）都没倒，倾角最大 6.0°。单轴时 vx 误差在
+0.06 m/s 以内，wz 在 0.2 rad/s 以内；离上限最远的是四个角，`best` 在 vx −1.5、wz −3 跑到 −1.41 m/s、−2.74 rad/s。
+训练范围 vx ±2、wz ±5 单独跑也能站住
+（vx +2 → 2.02 m/s，倾 6.6°；wz ±5 → ±5.0 rad/s），但 vx 2 同时 wz ±5 时只转了 −0.4 和 +1.1 rad/s，所以上限停在
+测过的四个角。
+
+**只用于仿真。** 真机 Beni 只接受摇杆级命令，由固件自己平衡，不需要全身控制器。hiRobot 的 `mondo_beni_real`
+是一个没有关节的底盘，直接用 `BASE_VELOCITY` 驱动。把它包进 `WbcRobot` 会在构造时报错，因为它没有关节。
+
+## `engineai_loco`
+
+众擎（EngineAI）的 PM01（`pm01_edu`，24 关节，41 kg）和 T800（25 关节，85 kg）人形机器人。profile 运行
+[engineai_rl_lab](https://github.com/engineai-robotics/engineai_rl_lab)（BSD-3-Clause，提交 `c53f7ec`，任务
+`AMP-Flat-PM01-v1` / `AMP-Flat-T800-v1`）导出的 AMP 行走策略。把导出文件放进 `~/.cache/hiwbc/engineai/`，或设置
+`HIWBC_ENGINEAI_MODELS`：
+
+| profile、变体 | 文件 | 来源（`logs/rsl_rl/...`） |
+|---|---|---|
+| `engineai_pm01`，`default` | `pm01_amp_walk.onnx` | `amp_velocity_flat_pm01/2026-09-14_22-46-03/export/model_19999.onnx` |
+| `engineai_t800`，`default` | `t800_amp_walk.onnx` | `amp_velocity_flat_t800/2026-09-18_12-15-11/export/model_19999.onnx`（±2 cm 地形，镜像损失） |
+| `engineai_t800`，`plane` | `t800_amp_walk_plane.onnx` | `amp_velocity_flat_t800/2026-09-14_20-18-10/export/model_19999.onnx`（平地，未在 hiRobot 上跑过） |
+
+hiRobot 的 `engineai_pm01_mujoco` 和 `engineai_t800_mujoco` 用的是众擎原生 SDK（`6065bb2`）的 MJCF，每个关节一个力矩电机：
+`hirobot assets fetch engineai_pm01 engineai_t800`。hiWBC 带了 `engineai_pm01_loco` 和 `engineai_t800_loco`，是加了 `wbc` 层的同两台机器人。
+
+```python
+from hirobot import make_robot
+from hiwbc.robot import WbcRobot
+
+pm01 = WbcRobot(make_robot("engineai_pm01_mujoco"), "engineai_loco/engineai_pm01",
+                direct_kp=[50.0], direct_kd=[0.3])               # J23_HEAD_YAW
+t800 = WbcRobot(make_robot("engineai_t800_mujoco"), "engineai_loco/engineai_t800",
+                direct_kp=[100.0, 100.0], direct_kd=[1.0, 1.0])  # J23_HEAD_PITCH、J24_HEAD_YAW
+```
+
+观测按训练时的 `PolicyCfg`（`amp_env_cfg.py`）和 SDK 的 `RlLabRunner`（`rl_lab_runner.cc`）排列，共 1128 维：五项各
+15 帧，**按项排，每项内最早的帧在前**，最后接命令。不缩放、不裁剪，观测归一化在 ONNX 内部。第一拍用当前帧填满全部历史。
+
+| 下标 | 项 | 宽度 |
+|---|---|---|
+| 0 | `dof_pos - default_pos`，15 帧 | 23 × 15 |
+| 345 | `dof_vel`，15 帧 | 23 × 15 |
+| 690 | 上一拍动作（原始输出），15 帧 | 23 × 15 |
+| 1035 | `base_ang_vel`（机体系），15 帧 | 3 × 15 |
+| 1080 | 投影重力，15 帧 | 3 × 15 |
+| 1125 | `value`（`vx, vy, wz`），不缩放 | 3 |
+
+策略 100 Hz（训练时 `sim.dt` 0.002 s，decimation 5）。目标是 `default_pos + scale * a`，`a` 按 runner 裁到 ±100，实际上
+等于不裁。scale 在髋俯仰、膝、踝俯仰是 0.5，其余 0.2，T800 的肩偏航和肘偏航是 0.05。23 个策略关节是 SDK 的
+`J00`..`J22`：双腿、腰（PM01 `J12_WAIST_YAW`）或躯干（T800 `J12_TORSO_YAW`）偏航、双臂。头部关节不在策略里，由
+`WbcRobot` 当直控关节保持在 0。增益是训练时的 PD（`robots/pm01.py`、`robots/t800.py`），PM01 的值和 SDK 的
+`rl_lab/default.yaml` 相同。
+
+| | 髋俯仰、膝 | 髋横滚、偏航 | 踝 | 腰 / 躯干 | 手臂 | 头 |
+|---|---|---|---|---|---|---|
+| PM01 kp / kd | 110 / 5 | 70 / 3 | 30 / 0.3 | 50 / 3 | 50 / 0.3 | 50 / 0.3 |
+| T800 kp / kd | 180 / 5 | 100 / 3 | 40 / 0.3 | 100 / 5 | 肩俯仰、肘俯仰 60，其余 50 / 0.3 | 100 / 1 |
+
+目标以 `ControlMode.PD` 发出，hiRobot 的安全闸不对它做关节范围检查。这一点很重要，因为踝关节的目标会超出关节范围。
+在下面 35 s 的连续运行里，PM01 踝俯仰目标最高 +1.75 rad（上限 +0.72），各踝关节有 8–16 % 的拍超限；T800 最高
++3.15（上限 +0.68），超限 21–54 % 的拍。PD 目标是朝某个姿态的拉力，所以机器人照样能走。若改用 `POSITION`，
+`*_mujoco` 配置的安全闸会拒绝这些命令。
+
+在 hiRobot 的 `engineai_pm01_mujoco` / `engineai_t800_mujoco` 上，各段连续跑，每段 5 s，速度取每段后 3 s 的平均。两台都没倒：
+
+| 段 | PM01 | T800 |
+|---|---|---|
+| 站立 | 倾 ≤ 6.6°，基座 ≥ 0.814 m | 倾 ≤ 3.9°，基座 ≥ 1.002 m |
+| vx 0.5 | 0.36 m/s | 0.47 m/s |
+| vx 0.8 | 0.57 m/s | 0.72 m/s |
+| vx 0.5，wz +0.5 / -0.5 | 0.37 m/s，+0.34 / -0.31 rad/s | 0.48 m/s，+0.28 / -0.31 rad/s |
+| wz +0.6 / -0.6（vx 0） | +0.03 / -0.04 rad/s：转不起来 | +0.02 / -0.02 rad/s：转不起来 |
+
+训练采样的命令是 vx 0.5–0.8 m/s、vy 0、wz ±0.6 rad/s，另有 10 % 站立，所以策略只会向前走，也只有边走边转才转得动。
+profile 给出的 `velocity_limits` 是 `vx [0, 0.8]、vy 0、wz [-0.5, 0.5]`（wz 要配合 vx ≥ 0.5）；T800 `plane` 没测，不给；
+PM01 的 vx 是 `[0.4, 0.8]`。vx 在 0.5–0.8 时，PM01 实际 vx 约为命令的 70 %，T800 约 90 %。
+
+低于训练范围时两台不一样。从静止起步（先站 1 s，再给 vx 8 s，速度取后 4 s）：
+
+| vx 命令 | PM01 | T800 |
+|---|---|---|
+| 0.10–0.20 | 走不起来 | 走不起来 |
+| 0.25 | 走不起来 | 1.0 s 后起步，0.16 m/s |
+| 0.30 | 1.2 s 后起步，0.13 m/s | 0.9 s，0.26 m/s |
+| 0.40 | 0.9 s，0.24 m/s | 0.7 s，0.37 m/s |
+| 0.50 | 0.8 s，0.35 m/s | 0.6 s，0.48 m/s |
+| 0.60 | 0.7 s，0.43 m/s | 0.5 s，0.56 m/s |
+
+两台都没倒（倾角 ≤ 5.3°）。PM01 的 vx 下限定为 0.4，比 0.3 留了余量；更小的非零 vx 只会让它站着。两台的 0 都表示站住。
+
+SDK 自带的 `pm01_amp_walk.mnn` 和 rl_lab 导出的权重不同，hiWBC 用的是导出的那份。众擎还发布了 PM01 的全身跟踪（跳舞）策略，
+hiWBC 暂不支持。
+
+## `roboparty_loco`
+
+[RoboParty](https://github.com/Roboparty) 的人形机器人：Roboto Origin（RPO，23 个关节）和 RP1（28 个关节）。
+profile 运行 RoboParty 部署程序自带的行走 ONNX policy。
+
+**这些 policy 是 GPL-3.0，hiWBC 不包含也不下载它们。** 请自己从
+[Roboparty/roboparty_inference](https://github.com/Roboparty/roboparty_inference) 下载（`robots/<robot>/models/`；
+hiWBC 对照的是提交 `49c7872`），放到 `~/.cache/hiwbc/roboparty/<robot>/`，或者设置 `HIWBC_ROBOPARTY_MODELS`：
+
+```text
+~/.cache/hiwbc/roboparty/rpo/policy.onnx        rpo/policy_amp.onnx
+~/.cache/hiwbc/roboparty/rp1/policy.onnx        rp1/policy_rough.onnx
+```
+
+hiRobot 的 `roboparty_rpo_mujoco` 和 `roboparty_rp1_mujoco` 在仿真中运行它们。RPO 的模型在 hirobot-assets 里：
+`hirobot assets fetch roboparty_rpo`。RP1 的不在，因为 rp1_description 没有许可文件。把它 clone 到 hiRobot 读的位置，
+或者 clone 到别处，再用 override 把配置指过去：
+
+```bash
+git clone https://github.com/Roboparty/rp1_description \
+    ~/.cache/hirobot/assets/roboparty/rp1_description
+git -C ~/.cache/hirobot/assets/roboparty/rp1_description checkout 93cf6cd
+# 放在别处时：make_robot("roboparty_rp1_loco",
+#     overrides={"body": {"model": {"mjcf": "<clone>/mjcf/rp1_flat.xml"}}})
+```
+
+见 hiRobot 的 [RPO](https://github.com/humanoidintelligence/hiRobot/blob/main/docs/setup/roboparty_rpo.zh-CN.md) 和 [RP1](https://github.com/humanoidintelligence/hiRobot/blob/main/docs/setup/roboparty_rp1.zh-CN.md) 设置指南。hiWBC 带了
+`roboparty_rpo_loco` 和 `roboparty_rp1_loco`，是加了 `wbc` 层的同两台机器人（[把控制器作为 hiRobot 机器人运行](robot.zh-CN.md)）。
+
+```python
+import hiwbc
+from hirobot import make_robot
+from hiwbc.robot import WbcRobot
+
+ctrl = hiwbc.load("roboparty_loco/rpo")                     # rpo/policy.onnx
+inner = make_robot("roboparty_rpo_mujoco")
+robot = WbcRobot(inner, "roboparty_loco/rpo", start_seconds=0.0)
+```
+
+仿真中必须设 `start_seconds=0.0`。只用 PD 保持默认姿态时，两台机器人约 1.5 s 就向前倒下。用 WbcRobot 默认的
+3 s 启动插值（只有 PD）时，两台都在 policy 接手之前倒在了地上。hiRobot 的配置让机器人从默认姿态开始，所以不需要插值。
+
+| Profile | 变体 | 文件 | 堆叠 |
+|---|---|---|---|
+| `roboparty_loco/rpo` | `default` | `rpo/policy.onnx` | 10 帧，按帧排（780 维输入） |
+| | `amp` | `rpo/policy_amp.onnx`，AMP 训练的拟人步态 | 3 帧，按项排（234） |
+| `roboparty_loco/rp1` | `default` | `rp1/policy.onnx` | 3 帧，按项排（279） |
+| | `rough` | `rp1/policy_rough.onnx`，在崎岖地形上训练 | 3 帧，按项排（279） |
+
+一帧是训练环境（robolab，BSD-3）的 policy 观测，不缩放：
+
+| 项 | 宽度 |
+|---|---|
+| `base_ang_vel` | 3 |
+| 投影重力 | 3 |
+| 命令 `vx, vy, wz` | 3 |
+| `dof_pos - default_pos` | n |
+| `dof_vel` | n |
+| 上一步动作（原始输出） | n |
+
+帧从旧到新。按帧排是整帧依次排列；按项排是每一项的各帧排在一起。reset 后的第一个 tick 用当前帧填满所有帧。
+目标是 `default_pos + 0.25 * action`，不裁剪。命令进观测前先按部署配置的 `clip_cmd` 裁剪：vx [−0.4, 0.6]、
+vy [−0.4, 0.4]、wz [−0.8, 0.8]；`amp` 是 vx [−0.5, 2.0]、vy [−0.6, 0.6]、wz [−1.57, 1.57]。增益和默认姿态取自
+部署配置，随每个目标一起发送。
+
+关节名是 MJCF 的名字去掉 `_joint`。RP1 的 policy 顺序就是 MJCF 顺序。RPO 的 policy 用 Isaac Lab 顺序，左右交替
+（`left_thigh_yaw, right_thigh_yaw, torso, ...`）；WbcRobot 按名字映射到本体。
+
+在 hiRobot 的 MuJoCo 配置上，每个命令从静止开始跑 5 s（速度取后 2.5 s），没有一次摔倒：
+
+| 命令 | RPO `default` | RPO `amp` | RP1 `default` | RP1 `rough` |
+|---|---|---|---|---|
+| 站立，最大倾角 | 1.5° | 1.4° | 0.7° | 0.4° |
+| vx 0.3 | 0.34 m/s | 0.17 m/s | 0.29 m/s | 0.26 m/s |
+| vx 0.5 | 0.51 m/s，6.4° | 0.34 m/s，9.7° | 0.47 m/s，5.0° | 0.45 m/s，6.5° |
+| wz ±0.5 | +0.46 / −0.45 rad/s | 不转 | +0.50 / −0.49 rad/s | +0.44 / −0.45 rad/s |
+| vy ±0.3 | +0.26 / −0.27 m/s | 不动 | +0.24 / −0.25 m/s | +0.21 / −0.21 m/s |
+| vx −0.3 | −0.36 m/s | 不动 | −0.28 m/s | −0.26 m/s |
+
+profile 的 `velocity_limits` 是每个端点都跑满 5 s 没摔的范围：
+
+| | vx | vy | wz |
+|---|---|---|---|
+| RPO `default` | −0.3 到 0.6 | ±0.3 | ±0.8 |
+| RPO `amp` | 0 到 0.5 | 0 | ±1.0 |
+| RP1（两个变体） | −0.3 到 0.5 | ±0.3 | ±0.8 |
+
+RP1 `default` 低速向前起步慢。从静止起步（先站 1 s），离起点 0.1 m 所需时间：
+
+| vx | 0.10–0.25 | 0.30 | 0.35 | 0.40 | 0.45 | 0.50 | −0.30 |
+|---|---|---|---|---|---|---|---|
+| RP1 `default` | 一直不走（前倾 2–4 cm） | 2.5 s | 1.1 s | 0.8 s | 0.5 s | 0.5 s | 0.7 s |
+
+vx 0.3 时策略从第一拍就收到 0.3，但大约 2 s 里腿几乎不动、两脚都着地，之后才迈步，以 0.29 m/s 走。
+先站 0–5 s 再给命令、或者第二次起步，都不会缩短这段等待。部署程序
+（`roboparty_inference` 的 `src/ros_interface.cpp`）只对命令做截断，和 hiWBC 一样；训练时 vx 在 −0.6 到 1.0 采样。
+所以这是策略本身的起步门槛，不是接入的问题。其他行走配置在 vx 0.3 时 0.6–1.2 s 起步：RPO 0.6 s、Beni 0.7 s、
+G1 `unitree_loco` 0.6 s、T800 0.9 s、PM01 1.2 s。
+
+RPO `amp` 只会向前走：不横移、不后退，原地转向要 |wz| 大约 1.0 才转（1.0 时 1.12 rad/s）。边走边转可以
+（vx 0.5、wz −0.5 得到 0.35 m/s、−0.35 rad/s）。vx 1.0 时达到 0.90 m/s，但倾角到了 19°，所以上限定在 0.5。
+
+不支持：RP1 的 24 关节版本（`robots/rp1_24dof`）。它的部署程序在 500 Hz 上对 PD 目标做低通滤波，50 Hz 的控制器复现不了。
 
 ## 增益
 

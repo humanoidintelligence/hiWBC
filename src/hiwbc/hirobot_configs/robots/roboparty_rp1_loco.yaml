@@ -1,0 +1,26 @@
+# RoboParty's walking policy on RP1 (28 joints) in MuJoCo (hiRobot's `sim` extra,
+# hiWBC's `onnx` extra). Simulation only.
+#   model:  not in hirobot-assets. hiRobot reads
+#           ~/.cache/hirobot/assets/roboparty/rp1_description/mjcf/rp1_flat.xml:
+#             git clone https://github.com/Roboparty/rp1_description \
+#                 ~/.cache/hirobot/assets/roboparty/rp1_description
+#             git -C ~/.cache/hirobot/assets/roboparty/rp1_description checkout 93cf6cd
+#           or point at a clone elsewhere when opening the config:
+#             make_robot("roboparty_rp1_loco", overrides={"body": {"model":
+#                 {"mjcf": "<clone>/mjcf/rp1_flat.xml"}}})
+#   policy: roboparty_inference's robots/rp1/models/policy.onnx (and policy_rough.onnx for
+#           the `rough` variant) under ~/.cache/hiwbc/roboparty/rp1, or
+#           $HIWBC_ROBOPARTY_MODELS. GPL-3.0: download it yourself
+#           (docs/guides/locomotion.md#roboparty_loco).
+# The policy drives all 28 joints at 50 Hz. Forward from standstill it waits before the
+# first step: about 2.5 s at vx 0.3, 1.1 s at 0.35, 0.5 s at 0.5; below 0.3 it never steps
+# (a property of the policy; docs/guides/locomotion.md#roboparty_loco).
+defaults: [robots/roboparty_rp1_mujoco]
+
+sim:
+  realtime: false
+
+layers:
+  - type: wbc
+    profile: roboparty_loco/rp1
+    start_seconds: 0.0     # required: PD alone at the default pose falls in ~1.5 s

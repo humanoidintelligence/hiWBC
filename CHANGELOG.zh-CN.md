@@ -4,6 +4,46 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.7] - 2026-12-12
+
+新增三类机器人：Mondo Robotics 的 Beni、众擎的 PM01 和 T800、RoboParty 的 Roboto Origin（RPO）和 RP1，每类都有
+自己的行走 policy 和自带的 hiRobot 配置。需要 hiRobot 0.0.15 或更高版本。
+
+### 新增
+
+- `beni_loco` 控制器和 `beni_loco/mondo_beni` profile，用于 Mondo Robotics 的双轮足机器人 Beni。它以 100 Hz 运行
+  Open-Beni 自带的 GRU policy（variant `default` 即 `policy.onnx`、`best`；复制到 `~/.cache/hiwbc/beni`，或者设置
+  `HIWBC_BENI_MODELS`），可以用 `extra["body_pose"]` 和 `extra["head_yaw"]` 发命令。轮子按速度驱动。只用于仿真：
+  Beni 真机自己平衡，不接受关节命令。
+- `engineai_loco` 控制器和 `engineai_loco/engineai_pm01`、`engineai_loco/engineai_t800` 两个 profile，用于众擎的
+  PM01 和 T800。它们以 100 Hz 运行 engineai_rl_lab 的 AMP 行走 policy（自己下载 ONNX 导出文件到
+  `~/.cache/hiwbc/engineai`，或者设置 `HIWBC_ENGINEAI_MODELS`），头部关节作为直接关节。能边走边转，不能原地转。
+- `roboparty_loco` 控制器和 `roboparty_loco/rpo`（variant `default`、`amp`）、`roboparty_loco/rp1`（`default`、
+  `rough`）两个 profile，用于 RoboParty 的 Roboto Origin（23 关节）和 RP1（28 关节）。这些 policy 是 GPL-3.0，
+  hiWBC 不附带也不下载：从 `roboparty_inference` 取到 `~/.cache/hiwbc/roboparty`，或者设置 `HIWBC_ROBOPARTY_MODELS`。
+- 自带 hiRobot 配置 `mondo_beni_loco`、`engineai_pm01_loco`、`engineai_t800_loco`、`roboparty_rpo_loco` 和
+  `roboparty_rp1_loco`：MuJoCo 里的这几台机器人，`wbc` 层是各自的行走 policy（`hiwbc.robot_configs()`，或者
+  `make_robot("<名字>")`）。RP1 的模型不在 hirobot-assets 里：把 `rp1_description` clone 到
+  `~/.cache/hirobot/assets/roboparty/rp1_description`，或者用 override 把配置指向你的 clone。
+- `JointTarget.velocity`：可选的每关节速度目标，作为 hiRobot 的 `Action.joint_velocity` 发出。设置它的控制器声明
+  `sends_joint_velocity = True`，这时 `WbcRobot` 拒绝不接受 `Action.joint_velocity` 的机器人。
+- `load_onnx_runner(..., state={"h_in": "h_out"})` 在调用之间保留循环模型的状态；`Controller.reset()` 把它清零。
+- `profile_info` 和 `WbcRobot.base_velocity_limits` 给出每个新行走 profile 测试过的速度范围。已知的限制：PM01 在
+  vx 0.3 m/s 以下不起步，所以它的范围是 vx 0.4 到 0.8。RP1 `default` 在 vx 0.3 时要等约 2.5 s 才迈第一步（0.35 时
+  1.1 s，0.5 时 0.5 s），vx 低于 0.3 不向前起步。
+- README 照片墙加了 `beni_loco`、`engineai_loco` 和 `roboparty_loco` 的动图，以及一个链到支持的控制器的 More 格。
+
+### 变更
+
+- **不兼容**：需要 hiRobot 0.0.15 或更高版本（原为 0.0.13）。0.0.15 加了 `mondo_beni_mujoco`、
+  `engineai_pm01_mujoco`、`engineai_t800_mujoco`、`roboparty_rpo_mujoco` 和 `roboparty_rp1_mujoco` 这几个机器人、
+  它们的资产，以及 `Action.joint_velocity`。
+- `velocity_limits` 接受任何满足 `min <= max` 的每轴 `(min, max)`。以前要求 `min` 不大于 0、`max` 不小于 0。
+  `min` 大于 0 表示比它小的非零命令走不起来；0 仍表示站住。
+- `WbcRobot` 拒绝没有关节的本体（直接接受 `BASE_VELOCITY` 的底盘，比如 hiRobot 的 `mondo_beni_real`），报
+  `ValueError` 说明原因。
+- README 照片墙：`smooth_loco` 和 `amo_loco` 移出，腾出位置；最后一行是 G1 以外的机器人。
+
 ## [0.0.6] - 2026-12-11
 
 支持第二种机器人：`microduck_loco` 用 Pollen 自带的 policy 让 Pollen Robotics 的 Microduck 行走。需要 hiRobot
@@ -149,6 +189,7 @@
 - 这个版本只在仿真里跑过。沿用 RoboJuDo 的控制器在 MuJoCo 里和 RoboJuDo 逐 tick 一致（这些 policy
   以前经 RoboJuDo 在真机上跑过）；`sonic` 和 NVIDIA 的 C++ 部署一致，`supermimic` 和 supermimic_deploy 一致。
 
+[0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.3...v0.0.4

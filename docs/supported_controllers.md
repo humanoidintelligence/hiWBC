@@ -16,6 +16,9 @@ robot with garbage, so the tests pin every layout.
 | `smooth_loco` | [Smooth Humanoid Locomotion](https://github.com/zixuan417/smooth-humanoid-locomotion) | gait sin/cos, command, ang vel, roll / pitch, joint pos / vel, last action, privileged-latent slot, proprio history |
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | velocity plus base height and torso yaw / pitch / roll (`value` has 7 entries); an adapter MLP, a demo term, proprio history, and a second input of 25 proprio frames. Observes 23 G1 joints, drives 15 |
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck) (Pollen Robotics' 15-joint duck; [ONNX](https://huggingface.co/pollen-robotics/microduck-policies)) | ang vel, projected gravity, joint pos / vel, last action, command plus optional head and body pose; layout of the robot's own `obs.rs` |
+| `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni) (Mondo Robotics' two-wheeled legged Beni; simulation only, the real robot balances itself) | body and head gyro, projected gravity, command `vx, wz`, joint pos / vel, last action, body pose and gimbal commands; a GRU at 100 Hz, wheels velocity-driven |
+| `engineai_loco` | [engineai_rl_lab](https://github.com/engineai-robotics/engineai_rl_lab) (EngineAI's PM01 and T800 humanoids, AMP walk; deployed by EngineAI's native SDK `RlLabRunner`) | 15 frames each of joint pos / vel, last action, gyro and projected gravity (term-major, oldest first), then command `vx, vy, wz`; 1128 inputs, 23 joints, 100 Hz |
+| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) Roboto Origin (23 joints) and RP1 (28); [ONNX](https://github.com/Roboparty/roboparty_inference), GPL-3.0, download yourself | ang vel, projected gravity, command, joint pos / vel, last action; 3 or 10 frames stacked (robolab's training layout) |
 
 **Reference-motion tracking** — `ReferenceKind.MOTION_FRAMES`, terms in `frames`:
 

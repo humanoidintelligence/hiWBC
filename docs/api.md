@@ -169,6 +169,7 @@ A `str` enum naming what the controller is commanded with.
 |---|---|---|
 | `position` | `(num_actions,)` | Absolute PD position target |
 | `kp`, `kd` | `(num_actions,)` or `None` | Per-joint gains, the controller's `kp` / `kd`. `None` means keep the robot's configured gains. Every profile sets them; a controller built with `make_controller` without `kp` / `kd` leaves them `None` |
+| `velocity` | `(num_actions,)` or `None` | Per-joint velocity target of the PD, `kd * (velocity - dq)`; `None` means 0. A joint with kp 0 follows it as a velocity (`beni_loco`'s wheels). `WbcRobot` sends it as hiRobot's `Action.joint_velocity` |
 | `extra` | `dict` | Controller-specific outputs. `sonic` puts the token it used in `extra["motion_token"]` |
 
 ## Controller
@@ -194,12 +195,12 @@ Controller(*, num_actions, default_pos, action_scale=1.0, action_clip=None, acti
 | `control_dt` | Control period, s |
 | `cartesian_targets` | End-effector name -> controller target name, for controllers that take Cartesian targets. Only `sonic` with its planner sets it (`left_hand` -> `left_wrist`, `right_hand` -> `right_wrist`) |
 | `stand_command` | The `VELOCITY` command that means "stand still" for this checkpoint (not always zero) |
-| `velocity_limits` | Per-axis `(min, max)` of a `[vx, vy, wz]` `VELOCITY` command the profile was tested at, in the units the command takes. `None`: not given. The `sonic` (with planner) and `unitree_loco` `default` profiles set `((-0.8, 1.0), (-0.5, 0.5), (-1.0, 1.0))` |
+| `velocity_limits` | Per-axis `(min, max)` of a `[vx, vy, wz]` `VELOCITY` command the profile was tested at, in the units the command takes. 0 always means stand; a `min` above 0 means smaller non-zero commands do not move the robot (EngineAI PM01: vx `(0.4, 0.8)`). `None`: not given. The `sonic` (with planner) and `unitree_loco` `default` profiles set `((-0.8, 1.0), (-0.5, 0.5), (-1.0, 1.0))` |
 
 The constructor raises `ValueError` for a wrongly shaped `default_pos`,
 `action_scale`, `kp` or `kd`, a non-positive `action_scale`, `action_clip` or
 `control_dt`, an `action_beta` outside `(0, 1]`, `velocity_limits` that are not three
-`(min, max)` pairs with `min <= 0 <= max`, `joint_names` of the wrong
+`(min, max)` pairs with `min <= max`, `joint_names` of the wrong
 length or with a repeat, or `obs_joint_names` without `joint_names`.
 
 | Member | Description |
@@ -216,6 +217,7 @@ length or with a repeat, or `obs_joint_names` without `joint_names`.
 | `cartesian_rest() -> dict` | Target name -> `[x, y, z, qx, qy, qz, qw]` the controller tracks when no Cartesian target is commanded. `{}` by default |
 | `behaviors` | `list[BehaviorSpec]` the controller ships with. See [Behaviors](#behaviors) |
 | `start_behavior(name, **args) -> ReferenceSource` | Start one; `KeyError` for an unknown name |
+| `sends_joint_velocity` | Class attribute: `step` sets `JointTarget.velocity`. `WbcRobot` then refuses a robot that takes no `Action.joint_velocity` (hiRobot's `accepts_joint_velocity`). `False` by default |
 | `profile`, `variant` | Set by `hiwbc.load`: the profile and variant that built it |
 
 `step` does, in order:
@@ -246,7 +248,7 @@ to build one for a robot.
 | `available_controllers() -> list[str]` | Sorted registered names |
 
 Built-in names: `echo`, `unitree_loco`, `smooth_loco`, `amo_loco`, `microduck_loco`,
-`asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`,
+`beni_loco`, `engineai_loco`, `roboparty_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`,
 `kungfubot_tracker`, `supermimic`, `blinkmimic`, `sonic`. Every factory passes its keyword arguments
 straight to the class constructor.
 
@@ -284,6 +286,10 @@ subset of the joints):
 | `smooth_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
 | `amo_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
 | `microduck_loco/pollen_microduck` (Pollen Microduck, not G1) | `default` (`velstand.onnx`), `walking`, `stand` | `checkpoint_dir` | | |
+| `beni_loco/mondo_beni` (Mondo Beni, not G1; simulation only) | `default` (`policy.onnx`), `best` (`policy_best.onnx`) | `checkpoint_dir`, `head_gyro_key` | | |
+| `engineai_loco/engineai_pm01` (EngineAI PM01, not G1) | `default` (`pm01_amp_walk.onnx`) | `checkpoint_dir` | | |
+| `engineai_loco/engineai_t800` (EngineAI T800, not G1) | `default` (`t800_amp_walk.onnx`), `plane` (`t800_amp_walk_plane.onnx`) | `checkpoint_dir` | | |
+| `roboparty_loco/rpo`, `roboparty_loco/rp1` (RoboParty, not G1) | rpo: `default` (`policy.onnx`), `amp`; rp1: `default`, `rough` | `checkpoint_dir` | | |
 | `asap_tracker/unitree_g1` | `default` (CR7), `horse_squat`, `dance_0605` | `checkpoint_dir`, `providers` | the baked-in motion | |
 | `twist_tracker/unitree_g1` | `default` | `checkpoint_dir`, `device` | | `joint` |
 | `beyondmimic_tracker/unitree_g1` | `dance_wose` (default), `jump_wose`, `violin`, `waltz` | `checkpoint_dir`, `providers` | `dance`, `jump`, `violin`, `waltz` (one per variant) | |
@@ -304,7 +310,14 @@ RoboJuDo-deployed checkpoints; `~/.cache/hiwbc/sonic` for SONIC;
 publishes weights, so pass `checkpoint=` with the path to a policy or export you
 trained ([BlinkMimic](#blinkmimic)). Microduck: `$HIWBC_MICRODUCK_MODELS` or
 `~/.cache/hiwbc/microduck`, Pollen's
-[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies).
+[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies). Beni:
+`$HIWBC_BENI_MODELS` or `~/.cache/hiwbc/beni`, Open-Beni's `assets/models/policy.onnx`
+and `policy_best.onnx`. EngineAI: `$HIWBC_ENGINEAI_MODELS` or `~/.cache/hiwbc/engineai`,
+engineai_rl_lab's AMP walk exports renamed `pm01_amp_walk.onnx`, `t800_amp_walk.onnx` and
+`t800_amp_walk_plane.onnx` (see the [locomotion guide](guides/locomotion.md#engineai_loco)).
+RoboParty: `$HIWBC_ROBOPARTY_MODELS` or `~/.cache/hiwbc/roboparty`, as `rpo/` and `rp1/`;
+the policies are GPL-3.0 and you download them yourself from
+[roboparty_inference](https://github.com/Roboparty/roboparty_inference) (`robots/<robot>/models/`).
 
 ## Motion clips
 
@@ -409,7 +422,7 @@ the model under `torch.no_grad()` and returns the output flattened. A tuple
 observation is passed as separate positional arguments.
 
 `load_onnx_runner(path, *, input_names=None, output_name=None, extra_inputs=None,
-providers=None, num_threads=None)` feeds each array as `(1, -1)` float32:
+providers=None, num_threads=None, state=None)` feeds each array as `(1, -1)` float32:
 
 | Argument | Default | Description |
 |---|---|---|
@@ -418,6 +431,7 @@ providers=None, num_threads=None)` feeds each array as `(1, -1)` float32:
 | `extra_inputs` | `None` | Constant inputs fed every call, name -> array |
 | `providers` | `["CPUExecutionProvider"]` | onnxruntime providers |
 | `num_threads` | onnxruntime default | Intra- and inter-op threads; 1 gives the steadiest latency |
+| `state` | `None` | Recurrent state, model input -> model output (a GRU's `{"h_in": "h_out"}`). Each call feeds the input what the output returned last call, zeros at first. The runner is then `stateful` and has `reset()`, which `Controller.reset()` calls |
 
 For example, `kungfubot_tracker` returns `(actor_obs, future_motion_targets,
 history)`, which matches its ONNX input order, so `load_onnx_runner(path)` works
@@ -484,6 +498,11 @@ underneath: its safety gate over the assembly). hiWBC registers it as the `wbc` 
 entry are its keyword arguments. The [robot guide](guides/robot.md) walks
 through a full setup and lists the options.
 
+Construction raises `ValueError` when the embodiment has no joints (a base that
+takes `BASE_VELOCITY` directly, such as hiRobot's `mondo_beni_real`), when
+`inner` runs at another period than the controller, and when the controller
+`sends_joint_velocity` but `inner` takes no `Action.joint_velocity`.
+
 | Member | Description |
 |---|---|
 | `action_modes` | From the controller: `BASE_VELOCITY` (accepts `VELOCITY`), `MOTION_LATENT` (`LATENT`), `MOTION_CLIP` (`motion_spaces`), `CARTESIAN` (`cartesian_targets` and `VELOCITY`), `BASE_POSE` (`BASE_VELOCITY` and the robot reports `base_position`) |
@@ -505,10 +524,20 @@ last `BASE_VELOCITY` / `MOTION_LATENT` / `CARTESIAN` command if newer than
 `default_pos` under PD.
 
 `hiwbc.robot_configs()` returns `{name: Path}` of the hiRobot configs shipped
-in the package, each a free-standing MuJoCo G1 with a `wbc` layer:
-`g1_sonic` (SONIC; `onnx` extra and the SONIC checkpoints) and
-`g1_unitree_loco` (the `unitree_loco` LSTM; `torch` extra and RoboJuDo's
-`unitree/policy_lstm_1.pt`). Open one with `make_robot(path)`. They are in
+in the package, each a free-standing MuJoCo robot with a `wbc` layer:
+
+| Config | Robot (hiRobot config) | Profile | Needs |
+|---|---|---|---|
+| `g1_sonic` | G1 (`unitree_g1_mujoco_standing`) | `sonic/unitree_g1` | `onnx` extra, the SONIC checkpoints |
+| `g1_unitree_loco` | G1 (`unitree_g1_mujoco_standing`) | `unitree_loco/unitree_g1` | `torch` extra, RoboJuDo's `unitree/policy_lstm_1.pt` |
+| `mondo_beni_loco` | Beni (`mondo_beni_mujoco`) | `beni_loco/mondo_beni` | `onnx` extra, Open-Beni's `policy.onnx` |
+| `engineai_pm01_loco` | PM01 (`engineai_pm01_mujoco`) | `engineai_loco/engineai_pm01` | `onnx` extra, `pm01_amp_walk.onnx` |
+| `engineai_t800_loco` | T800 (`engineai_t800_mujoco`) | `engineai_loco/engineai_t800` | `onnx` extra, `t800_amp_walk.onnx` |
+| `roboparty_rpo_loco` | RPO (`roboparty_rpo_mujoco`) | `roboparty_loco/rpo` | `onnx` extra, `rpo/policy.onnx` |
+| `roboparty_rp1_loco` | RP1 (`roboparty_rp1_mujoco`) | `roboparty_loco/rp1` | `onnx` extra, `rp1/policy.onnx`, a clone of rp1_description (not in hirobot-assets) |
+
+Each file's header comment says where the model and the checkpoint go. Open one with
+`make_robot(path)`. They are in
 `hiwbc/hirobot_configs/robots/`, registered under hiRobot's `hirobot.configs`
 entry point, so hiRobot also finds them by
 name: `make_robot("g1_sonic")`, `defaults: [robots/g1_sonic]`. A built-in
@@ -690,6 +719,67 @@ inputs, 50 Hz; see the [locomotion guide](guides/locomotion.md#microduck_loco).
 `dof_pos - default_pos`, `dof_vel`, last action, then the 13 command slots
 `vx, vy, wz, head_pose(4), 0, 0, z, roll, pitch, 0`. Nothing is scaled;
 `action_scale` 1, no clip, no EMA.
+
+### `engineai_loco`
+
+`EngineAILocoController` (`hiwbc.controllers.engineai`), after EngineAI's native SDK
+`RlLabRunner` (`rl_lab_runner.cc`) and engineai_rl_lab's AMP `PolicyCfg`. 23 joints,
+1128 inputs, 100 Hz; see the [locomotion guide](guides/locomotion.md#engineai_loco).
+
+| Argument | Default | Description |
+|---|---|---|
+| `num_actions`, `default_pos`, `forward_fn` | required | 23 for both robots; `obs (15 * (3n + 6) + 3,) -> action (n,)` |
+| `history_length` | `15` | frames per term |
+| `control_hz` | `100` | |
+| `action_clip` | `100.0` | the runner's `action_clip` |
+| `action_scale` | `1.0` | the profiles pass the per-joint training scale |
+| `stand_command` | `(0, 0, 0)` | |
+
+`value` is `[vx, vy, wz]`, fed unscaled at the end of the observation. Each of joint
+pos - default, joint vel, last action, gyro and projected gravity holds 15 frames,
+term after term, oldest first; the first tick fills them all with the current frame.
+`obs_dim` gives the length. The target is `default_pos + scale * clip(a, ±100)`.
+
+### `beni_loco`
+
+`BeniLocoController` (`hiwbc.controllers.beni`), after Open-Beni's policy observation
+(`beni_velocity_flat_env_cfg.py`, `web/game/physics.mjs`). 7 joints, 40 inputs, 100 Hz;
+see the [locomotion guide](guides/locomotion.md#beni_loco).
+
+| Argument | Default | Description |
+|---|---|---|
+| `default_pos`, `forward_fn` | required | 7 home angles (wheels 0); `obs (40,) -> action (7,)`, stateful (GRU) |
+| `head_gyro_key` | `"head_angular_velocity"` | `state.extra` key of the head gyro (3, rad/s) |
+| `control_hz` | `100` | |
+| `stand_command` | `(0, 0, 0)` | |
+
+`value` is `[vx, vy, wz]`, `vy` ignored, ramped by at most 0.03 m/s and 0.06 rad/s per
+tick. `extra["body_pose"]` (`pitch, roll, height`, default `0, 0, 0.11`, clipped to the
+trained range) and `extra["head_yaw"]` (default 0) are optional. A missing head gyro or a
+wrong width raises `ValueError`. Actions `L1 R1 L2 R2 LW RW head_yaw`, scale
+`0.25 x4, 20 x2, 0.5`, no clip, no EMA. The wheels go out as `JointTarget.velocity`
+(`20 a` rad/s) with kp 0 and their position target at the measured angle. Wheel
+`default_pos` or `kp` other than 0 raises `ValueError`.
+
+### `roboparty_loco`
+
+`RobopartyLocoController` (`hiwbc.controllers.roboparty`), after the policy
+observation of RoboParty's training env (robolab). 23 (RPO) or 28 (RP1) joints,
+50 Hz; see the [locomotion guide](guides/locomotion.md#roboparty_loco).
+
+| Argument | Default | Description |
+|---|---|---|
+| `num_actions`, `default_pos`, `forward_fn` | required | joints, their default angles; `obs -> action` |
+| `frame_stack` | required | frames per observation (RPO 10, the others 3) |
+| `stack_order` | required | `"frame_major"` (whole frames in turn) or `"term_major"` (each term's frames together) |
+| `command_clip` | `None` | `(vx, vy, wz)` `(min, max)`, applied before the command enters the observation |
+| `action_scale` | `0.25` | |
+| `control_hz` | `50` | |
+
+`value` is `[vx, vy, wz]`. One frame: `base_ang_vel`, projected gravity, the
+command, `dof_pos - default_pos`, `dof_vel`, last action (raw), unscaled. Frames
+are oldest first; the first tick after `reset()` fills every frame. No action
+clip, no EMA.
 
 ## Motion-tracking controllers
 

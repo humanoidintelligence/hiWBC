@@ -159,6 +159,7 @@ ctrl.joint_names, ctrl.kp          # 控制器的关节顺序和增益
 |---|---|---|
 | `position` | `(num_actions,)` | 绝对 PD 位置目标 |
 | `kp`, `kd` | `(num_actions,)` or `None` | 每个关节的增益，即控制器的 `kp` / `kd`。`None` 表示保留机器人配置的增益。每个 profile 都会设置它们；用 `make_controller` 构建且不传 `kp` / `kd` 的控制器把它们留为 `None` |
+| `velocity` | `(num_actions,)` or `None` | PD 的每关节速度目标，`kd * (velocity - dq)`；`None` 表示 0。kp 为 0 的关节按它跟速度（`beni_loco` 的轮子）。`WbcRobot` 把它作为 hiRobot 的 `Action.joint_velocity` 发出 |
 | `extra` | `dict` | 控制器特有的输出。`sonic` 把它用的 token 放在 `extra["motion_token"]` |
 
 ## Controller
@@ -184,10 +185,10 @@ Controller(*, num_actions, default_pos, action_scale=1.0, action_clip=None, acti
 | `control_dt` | 控制周期，s |
 | `cartesian_targets` | 末端执行器名 -> 控制器目标名，用于接收笛卡尔目标的控制器。只有带 planner 的 `sonic` 设置它（`left_hand` -> `left_wrist`，`right_hand` -> `right_wrist`） |
 | `stand_command` | 对该 checkpoint 表示"站住"的 `VELOCITY` 命令（不一定是零） |
-| `velocity_limits` | `[vx, vy, wz]` `VELOCITY` 命令每个轴测试过的 `(min, max)`，单位同命令。`None`：没给。`sonic`（带 planner）和 `unitree_loco` 的 `default` profile 设为 `((-0.8, 1.0), (-0.5, 0.5), (-1.0, 1.0))` |
+| `velocity_limits` | `[vx, vy, wz]` `VELOCITY` 命令每个轴测试过的 `(min, max)`，单位同命令。0 总是表示站住；`min` 大于 0 表示比它小的非零命令走不起来（众擎 PM01：vx `(0.4, 0.8)`）。`None`：没给。`sonic`（带 planner）和 `unitree_loco` 的 `default` profile 设为 `((-0.8, 1.0), (-0.5, 0.5), (-1.0, 1.0))` |
 
 以下情况构造函数抛出 `ValueError`：`default_pos`、`action_scale`、`kp` 或 `kd` 形状错误；`action_scale`、
-`action_clip` 或 `control_dt` 不为正；`action_beta` 不在 `(0, 1]` 内；`velocity_limits` 不是三对满足 `min <= 0 <= max` 的 `(min, max)`；`joint_names` 长度不对或有重复；
+`action_clip` 或 `control_dt` 不为正；`action_beta` 不在 `(0, 1]` 内；`velocity_limits` 不是三对满足 `min <= max` 的 `(min, max)`；`joint_names` 长度不对或有重复；
 给了 `obs_joint_names` 却没有 `joint_names`。
 
 | 成员 | 说明 |
@@ -204,6 +205,7 @@ Controller(*, num_actions, default_pos, action_scale=1.0, action_clip=None, acti
 | `cartesian_rest() -> dict` | 目标名 -> `[x, y, z, qx, qy, qz, qw]`，没有笛卡尔目标命令时控制器跟踪的位姿。默认为 `{}` |
 | `behaviors` | 控制器自带的 `list[BehaviorSpec]`。见[行为](#行为) |
 | `start_behavior(name, **args) -> ReferenceSource` | 启动一个行为；名字未知时抛出 `KeyError` |
+| `sends_joint_velocity` | 类属性：`step` 会设置 `JointTarget.velocity`。这时 `WbcRobot` 拒绝不接受 `Action.joint_velocity` 的机器人（hiRobot 的 `accepts_joint_velocity`）。默认 `False` |
 | `profile`, `variant` | 由 `hiwbc.load` 设置：构建它的 profile 和 variant |
 
 `step` 依次执行：
@@ -231,7 +233,7 @@ Controller(*, num_actions, default_pos, action_scale=1.0, action_clip=None, acti
 | `make_controller(name, **kwargs) -> Controller` | 用 `kwargs` 调用工厂函数。抛出的 `KeyError` 会列出可用的名字 |
 | `available_controllers() -> list[str]` | 排好序的已注册名字 |
 
-内置名字：`echo`、`unitree_loco`、`smooth_loco`、`amo_loco`、`microduck_loco`、`asap_tracker`、`twist_tracker`、
+内置名字：`echo`、`unitree_loco`、`smooth_loco`、`amo_loco`、`microduck_loco`、`beni_loco`、`engineai_loco`、`roboparty_loco`、`asap_tracker`、`twist_tracker`、
 `beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`、`supermimic`、`blinkmimic`、`sonic`。每个工厂函数都把
 关键字参数原样传给类的构造函数。
 
@@ -267,6 +269,10 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | `smooth_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
 | `amo_loco/unitree_g1` | `default` | `checkpoint_dir`, `device` | | |
 | `microduck_loco/pollen_microduck`（Pollen Microduck，不是 G1） | `default`（`velstand.onnx`），`walking`，`stand` | `checkpoint_dir` | | |
+| `beni_loco/mondo_beni`（Mondo Beni，不是 G1；只用于仿真） | `default`（`policy.onnx`），`best`（`policy_best.onnx`） | `checkpoint_dir`, `head_gyro_key` | | |
+| `engineai_loco/engineai_pm01`（众擎 PM01，不是 G1） | `default`（`pm01_amp_walk.onnx`） | `checkpoint_dir` | | |
+| `engineai_loco/engineai_t800`（众擎 T800，不是 G1） | `default`（`t800_amp_walk.onnx`），`plane`（`t800_amp_walk_plane.onnx`） | `checkpoint_dir` | | |
+| `roboparty_loco/rpo`、`roboparty_loco/rp1`（RoboParty，不是 G1） | rpo：`default`（`policy.onnx`），`amp`；rp1：`default`，`rough` | `checkpoint_dir` | | |
 | `asap_tracker/unitree_g1` | `default`（CR7），`horse_squat`，`dance_0605` | `checkpoint_dir`, `providers` | 内置在 checkpoint 中的动作 | |
 | `twist_tracker/unitree_g1` | `default` | `checkpoint_dir`, `device` | | `joint` |
 | `beyondmimic_tracker/unitree_g1` | `dance_wose`（默认），`jump_wose`，`violin`，`waltz` | `checkpoint_dir`, `providers` | `dance`、`jump`、`violin`、`waltz`（每个 variant 一个） | |
@@ -283,7 +289,13 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 （`default`）、`~/.cache/hiwbc/xmimic/policy.npz`（`xmimic`，[XMimic](#xmimic)）或 `~/.cache/hiwbc/blinkmimic/dance1_subject2.onnx`
 （`onnx`）。两个项目都不发布权重，所以要用 `checkpoint=` 传入你自己训的 policy 或导出文件的路径
 （[BlinkMimic](#blinkmimic)）。Microduck 用 `$HIWBC_MICRODUCK_MODELS` 或 `~/.cache/hiwbc/microduck`，放 Pollen 的
-[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies)。
+[microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies)。Beni 用 `$HIWBC_BENI_MODELS` 或
+`~/.cache/hiwbc/beni`，放 Open-Beni 的 `assets/models/policy.onnx` 和 `policy_best.onnx`。众擎：`$HIWBC_ENGINEAI_MODELS` 或
+`~/.cache/hiwbc/engineai`，放 engineai_rl_lab 导出的 AMP 行走 ONNX，改名为 `pm01_amp_walk.onnx`、`t800_amp_walk.onnx`
+和 `t800_amp_walk_plane.onnx`（见[行走指南](guides/locomotion.zh-CN.md#engineai_loco)）。
+RoboParty 用 `$HIWBC_ROBOPARTY_MODELS` 或
+`~/.cache/hiwbc/roboparty`，分 `rpo/` 和 `rp1/` 放；这些 policy 是 GPL-3.0，需要自己从
+[roboparty_inference](https://github.com/Roboparty/roboparty_inference)（`robots/<robot>/models/`）下载。
 
 ## 动作片段
 
@@ -373,7 +385,7 @@ forward_fn = load_onnx_runner("policy.onnx")               # 需要 onnx extra
 输出。元组观测作为多个位置参数分别传入。
 
 `load_onnx_runner(path, *, input_names=None, output_name=None, extra_inputs=None,
-providers=None, num_threads=None)` 把每个数组作为 `(1, -1)` float32 输入：
+providers=None, num_threads=None, state=None)` 把每个数组作为 `(1, -1)` float32 输入：
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
@@ -382,6 +394,7 @@ providers=None, num_threads=None)` 把每个数组作为 `(1, -1)` float32 输�
 | `extra_inputs` | `None` | 每次调用都输入的常量，名字 -> 数组 |
 | `providers` | `["CPUExecutionProvider"]` | onnxruntime providers |
 | `num_threads` | onnxruntime 默认值 | intra-op 和 inter-op 线程数；设为 1 时延迟最稳定 |
+| `state` | `None` | 循环状态，模型输入 -> 模型输出（GRU 的 `{"h_in": "h_out"}`）。每次调用把上一次该输出的值喂给这个输入，第一次为 0。这样的 runner 是 `stateful` 的，带 `reset()`，`Controller.reset()` 会调用它 |
 
 例如 `kungfubot_tracker` 返回 `(actor_obs, future_motion_targets, history)`，与其 ONNX 输入顺序一致，所以
 `load_onnx_runner(path)` 直接可用。BeyondMimic 的 ONNX 还有一个 `time_step` 输入和多个输出；对于调用方构建的
@@ -437,6 +450,9 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 `layers: [{type: wbc, profile: ...}]` 构建它；该项的其余键是它的关键字参数。[机器人指南](guides/robot.zh-CN.md)
 走一遍完整设置并列出各个选项。
 
+以下情况构建时报 `ValueError`：本体没有关节（直接接受 `BASE_VELOCITY` 的底盘，比如 hiRobot 的 `mondo_beni_real`）；
+`inner` 的周期和控制器不同；控制器 `sends_joint_velocity`，但 `inner` 不接受 `Action.joint_velocity`。
+
 | 成员 | 说明 |
 |---|---|
 | `action_modes` | 由控制器决定：`BASE_VELOCITY`（接受 `VELOCITY`）、`MOTION_LATENT`（`LATENT`）、`MOTION_CLIP`（`motion_spaces`）、`CARTESIAN`（`cartesian_targets` 和 `VELOCITY`）、`BASE_POSE`（`BASE_VELOCITY` 且机器人报告 `base_position`） |
@@ -455,10 +471,20 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 `MOTION_LATENT` / `CARTESIAN` 命令、正在走向的 `BASE_POSE` 目标，否则是 `Controller.stand_reference`。
 没有站立参考的控制器在 PD 下保持 `default_pos`。
 
-`hiwbc.robot_configs()` 返回包里自带的 hiRobot 配置 `{名字: Path}`，每个都是自由站立的 MuJoCo G1 加
-`wbc` layer：`g1_sonic`（SONIC；需要 `onnx` extra 和 SONIC checkpoint）和 `g1_unitree_loco`
-（`unitree_loco` LSTM；需要 `torch` extra 和 RoboJuDo 的 `unitree/policy_lstm_1.pt`）。用
-`make_robot(path)` 打开。它们在 `hiwbc/hirobot_configs/robots/`，登记在 hiRobot 的 `hirobot.configs`
+`hiwbc.robot_configs()` 返回包里自带的 hiRobot 配置 `{名字: Path}`，每个都是自由站立的 MuJoCo 机器人加
+`wbc` layer：
+
+| 配置 | 机器人（hiRobot 配置） | Profile | 需要 |
+|---|---|---|---|
+| `g1_sonic` | G1（`unitree_g1_mujoco_standing`） | `sonic/unitree_g1` | `onnx` extra、SONIC checkpoint |
+| `g1_unitree_loco` | G1（`unitree_g1_mujoco_standing`） | `unitree_loco/unitree_g1` | `torch` extra、RoboJuDo 的 `unitree/policy_lstm_1.pt` |
+| `mondo_beni_loco` | Beni（`mondo_beni_mujoco`） | `beni_loco/mondo_beni` | `onnx` extra、Open-Beni 的 `policy.onnx` |
+| `engineai_pm01_loco` | PM01（`engineai_pm01_mujoco`） | `engineai_loco/engineai_pm01` | `onnx` extra、`pm01_amp_walk.onnx` |
+| `engineai_t800_loco` | T800（`engineai_t800_mujoco`） | `engineai_loco/engineai_t800` | `onnx` extra、`t800_amp_walk.onnx` |
+| `roboparty_rpo_loco` | RPO（`roboparty_rpo_mujoco`） | `roboparty_loco/rpo` | `onnx` extra、`rpo/policy.onnx` |
+| `roboparty_rp1_loco` | RP1（`roboparty_rp1_mujoco`） | `roboparty_loco/rp1` | `onnx` extra、`rp1/policy.onnx`、rp1_description 的 clone（不在 hirobot-assets 里） |
+
+每个文件的头部注释写了模型和 checkpoint 放在哪。用 `make_robot(path)` 打开。它们在 `hiwbc/hirobot_configs/robots/`，登记在 hiRobot 的 `hirobot.configs`
 entry point 下，所以 hiRobot 也能按名字找到：
 `make_robot("g1_sonic")`、`defaults: [robots/g1_sonic]`。hiRobot 内置的同名配置优先。
 
@@ -616,6 +642,58 @@ tick（包括当前 tick），按项优先（term-major）排列，最旧的在�
 不给就是零。宽度不对时报 `ValueError`。观测：`base_ang_vel`、投影重力、`dof_pos - default_pos`、`dof_vel`、
 上一步动作，然后是 13 个命令槽 `vx, vy, wz, head_pose(4), 0, 0, z, roll, pitch, 0`。都不缩放；`action_scale`
 为 1，不裁剪，不做 EMA。
+
+### `engineai_loco`
+
+`EngineAILocoController`（`hiwbc.controllers.engineai`），照众擎原生 SDK 的 `RlLabRunner`（`rl_lab_runner.cc`）和
+engineai_rl_lab 的 AMP `PolicyCfg`。23 个关节，1128 维输入，100 Hz；见[行走指南](guides/locomotion.zh-CN.md#engineai_loco)。
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `num_actions`, `default_pos`, `forward_fn` | 必填 | 两台都是 23；`obs (15 * (3n + 6) + 3,) -> action (n,)` |
+| `history_length` | `15` | 每项的帧数 |
+| `control_hz` | `100` | |
+| `action_clip` | `100.0` | runner 的 `action_clip` |
+| `action_scale` | `1.0` | profile 传入训练时的逐关节 scale |
+| `stand_command` | `(0, 0, 0)` | |
+
+`value` 是 `[vx, vy, wz]`，不缩放，放在观测最后。关节位置 - 默认、关节速度、上一步动作、陀螺、投影重力各 15 帧，
+按项排，最早的在前；第一拍全部用当前帧填满。长度见 `obs_dim`。目标是 `default_pos + scale * clip(a, ±100)`。
+
+### `beni_loco`
+
+`BeniLocoController`（`hiwbc.controllers.beni`），照 Open-Beni 策略的观测（`beni_velocity_flat_env_cfg.py`、
+`web/game/physics.mjs`）。7 个关节，40 维输入，100 Hz；见[行走指南](guides/locomotion.zh-CN.md#beni_loco)。
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `default_pos`, `forward_fn` | 必填 | 7 个 home 角度（轮子为 0）；`obs (40,) -> action (7,)`，带状态（GRU） |
+| `head_gyro_key` | `"head_angular_velocity"` | 头部陀螺在 `state.extra` 里的键（3 个，rad/s） |
+| `control_hz` | `100` | |
+| `stand_command` | `(0, 0, 0)` | |
+
+`value` 是 `[vx, vy, wz]`，忽略 `vy`，每拍最多变 0.03 m/s 和 0.06 rad/s。`extra["body_pose"]`（`pitch, roll, height`，
+默认 `0, 0, 0.11`，裁到训练范围）和 `extra["head_yaw"]`（默认 0）可选。没有头部陀螺或宽度不对时报 `ValueError`。
+动作 `L1 R1 L2 R2 LW RW head_yaw`，缩放 `0.25 x4, 20 x2, 0.5`，不裁剪，不做 EMA。轮子以 `JointTarget.velocity`
+（`20 a` rad/s）发出，kp 0，位置目标设成当前角度。轮子的 `default_pos` 或 `kp` 不为 0 时报 `ValueError`。
+
+### `roboparty_loco`
+
+`RobopartyLocoController`（`hiwbc.controllers.roboparty`），照 RoboParty 训练环境（robolab）的 policy 观测。
+23 个（RPO）或 28 个（RP1）关节，50 Hz；见[行走指南](guides/locomotion.zh-CN.md#roboparty_loco)。
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `num_actions`, `default_pos`, `forward_fn` | 必填 | 关节数、默认角度；`obs -> action` |
+| `frame_stack` | 必填 | 每个观测的帧数（RPO 10，其余 3） |
+| `stack_order` | 必填 | `"frame_major"`（整帧依次排）或 `"term_major"`（每一项的各帧排在一起） |
+| `command_clip` | `None` | `(vx, vy, wz)` 的 `(min, max)`，命令进观测前裁剪 |
+| `action_scale` | `0.25` | |
+| `control_hz` | `50` | |
+
+`value` 是 `[vx, vy, wz]`。一帧：`base_ang_vel`、投影重力、命令、`dof_pos - default_pos`、`dof_vel`、
+上一步动作（原始输出），都不缩放。帧从旧到新；`reset()` 后第一个 tick 用当前帧填满所有帧。不裁剪动作，
+不做 EMA。
 
 ## 动作跟踪控制器
 

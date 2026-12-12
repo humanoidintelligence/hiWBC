@@ -90,6 +90,37 @@ def test_load_onnx_runner_single_and_multi_input(tmp_path):
         load_onnx_runner(p2, input_names=("zz",))
 
 
+def test_load_onnx_runner_carries_recurrent_state(tmp_path):
+    """``state={"h_in": "h_out"}``: h_out = h_in + obs fed back each call, zeros after reset."""
+    onnx = pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    from onnx import TensorProto, helper
+
+    vi = helper.make_tensor_value_info
+    graph = helper.make_graph(
+        [helper.make_node("Reshape", ["obs", "_shape"], ["obs3"]),
+         helper.make_node("Add", ["h_in", "obs3"], ["h_out"]),
+         helper.make_node("Reshape", ["h_out", "_flat"], ["actions"])],
+        "g", [vi("obs", TensorProto.FLOAT, [1, 2]), vi("h_in", TensorProto.FLOAT, [1, 1, 2])],
+        [vi("actions", TensorProto.FLOAT, [1, 2]), vi("h_out", TensorProto.FLOAT, [1, 1, 2])],
+        initializer=[helper.make_tensor("_shape", TensorProto.INT64, [3], [1, 1, 2]),
+                     helper.make_tensor("_flat", TensorProto.INT64, [2], [1, 2])])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
+    model.ir_version = 8
+    path = tmp_path / "gru.onnx"
+    onnx.save(model, str(path))
+
+    f = load_onnx_runner(path, state={"h_in": "h_out"})
+    assert f.stateful
+    np.testing.assert_allclose(f(np.array([1.0, 2.0])), [1, 2])
+    np.testing.assert_allclose(f(np.array([1.0, 2.0])), [2, 4])
+    f.reset()
+    np.testing.assert_allclose(f(np.array([1.0, 2.0])), [1, 2])
+    assert not getattr(load_onnx_runner(path, input_names=("obs", "h_in")), "stateful", False)
+    with pytest.raises(ValueError, match="state"):
+        load_onnx_runner(path, state={"h_in": "nope"})
+
+
 def test_load_torchscript_runner(tmp_path):
     torch = pytest.importorskip("torch")
 
