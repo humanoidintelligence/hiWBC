@@ -10,7 +10,7 @@ from hiwbc import (
     available_controllers,
     make_controller,
 )
-from hiwbc.controllers.unitree import ObsScales, UnitreeLocoController
+from hiwbc.controllers.unitree_loco import ObsScales, UnitreeLocoController
 from hiwbc.math_utils import gravity_orientation
 
 

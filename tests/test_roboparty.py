@@ -15,7 +15,7 @@ import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers, make_controller
 from hiwbc.configs.roboparty_loco import _common, rp1, rpo
-from hiwbc.controllers.roboparty import RobopartyLocoController
+from hiwbc.controllers.roboparty_loco import RobopartyLocoController
 from hiwbc.runtime import load_onnx_runner
 
 MODELS = Path(_common.ROBOPARTY_MODELS).expanduser()

@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...controllers.engineai import EngineAILocoController
+from ...controllers.engineai_loco import EngineAILocoController
 from ...runtime import load_onnx_runner
 from .._common import checkpoint
 

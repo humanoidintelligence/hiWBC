@@ -31,8 +31,9 @@
 
 - [简介](#简介)
 - [架构](#架构)
-- [仓库结构](#仓库结构)
+- [统一接口](#统一接口)
 - [支持的控制器](#支持的控制器)
+- [仓库结构](#仓库结构)
 - [快速开始](#快速开始)
 - [下一步](#下一步)
 - [联系方式](#联系方式)
@@ -53,13 +54,12 @@ hiWBC 是人形机器人的**全身控制**层。它接收一条高层命令（�
   `(state, reference) -> joint targets` 之后运行；换一个控制器不用改机器人代码。
 - **与命令来源无关**：手柄的速度、动作播放器或 VR 遥操作的参考帧，或者来自 VLA
   （[hiVLA](https://github.com/humanoidintelligence/hiVLA)）的 motion latent，都走同一个接口约定。
-- **作为 hiRobot 的 layer**：在 [hiRobot](https://github.com/humanoidintelligence/hiRobot) 配置里加上
-  `layers: [{type: wbc, profile: sonic/unitree_g1}]`，机器人接收的就不再是关节目标，而是基座速度、走到某个位姿的目标、
-  手部位姿和动作片段。命令停止时站住，出现任何故障时进入阻尼。
+- **作为 hiRobot 的 layer**：[hiRobot](https://github.com/humanoidintelligence/hiRobot) 配置里有 `wbc` layer 时，
+  机器人接收的不再是关节目标，而是基座速度、走到某个位姿的目标、手部位姿和动作片段。命令停止时站住，出现任何故障时进入阻尼。
 - **与原部署逐 tick 对齐**：每个控制器都复现其 policy 训练时的观测，并在 MuJoCo 中与 RoboJuDo、NVIDIA 的 C++
   SONIC 部署或 policy 自己的代码逐 tick 对比过。
 - **文档详细**：每类控制器一份指南，覆盖 checkpoint 加载、关节顺序、训练时的取值、增益、首次上电和常见的坑。
-- **解耦设计**：每个控制器一个文件，每个 `<controller>/<robot>` 一份 profile 存训练时的取值，模型前向是注入的，
+- **解耦设计**：每个控制器一个文件夹，每个 `<controller>/<robot>` 一份 profile，模型前向是注入的，
   所以测试不需要权重，新控制器也不用改 layer 或 hiRobot。
 
 > [!WARNING]
@@ -67,22 +67,44 @@ hiWBC 是人形机器人的**全身控制**层。它接收一条高层命令（�
 >
 > **真机安全。** 受软件控制的机器人可能伤人，也可能损坏自身。在硬件上运行之前，请仔细阅读本仓库，以及
 > hiRobot 中你的机器人的[设置指南](https://github.com/humanoidintelligence/hiRobot/tree/main/docs/setup)。
-> [RoboJuDo](https://github.com/HansZ8/RoboJuDo) 部署的 policy（`unitree_loco`、`smooth_loco`、`amo_loco`、
-> `asap_tracker`、`twist_tracker`、`beyondmimic_tracker`、`kungfubot_tracker`、`protomotions_tracker`）我们之前
-> 已在真机上测试过；这次又在 MuJoCo 中把每个 hiWBC 控制器与 RoboJuDo 逐 tick 对比过。这一版本身，包括
-> `sonic`、`supermimic`、`blinkmimic`、`microduck_loco`、`beni_loco`、`engineai_loco`、`roboparty_loco` 和 `wbc` layer，只在仿真中运行过。
+> 这一版只在仿真中运行过；只有 [RoboJuDo](https://github.com/HansZ8/RoboJuDo) 部署的 policy 上过真机，是之前通过
+> RoboJuDo 跑的（见[支持的控制器](#支持的控制器)）。
 > 先在仿真中调试到能用，再一步步转到真机：先只读，再把机器人吊在龙门架上用低增益
-> 运行，急停放在手边，机器人够得着的范围内不站人。在硬件上，`wbc` layer 会先插值到控制器的默认姿态再交给
-> 控制器，命令停止时保持站立，出现故障时进入阻尼（[指南](docs/guides/robot.zh-CN.md)）；这些都代替不了
-> 龙门架和急停。
+> 运行，急停放在手边，机器人够得着的范围内不站人。`wbc` layer 的启动插值、超时站住和故障阻尼
+> （[指南](docs/guides/robot.zh-CN.md)）都代替不了龙门架和急停。
 
 ## 架构
 
 ![hiWBC 架构：hiAgent（通过网络与 hiVLA 通信）调用 hiRobot 的 Robot；make_robot 把 hiWBC 的 WbcRobot 作为 wbc layer 放进栈中。WbcRobot 把命令（基座速度、动作片段、motion latent、笛卡尔目标、基座位姿、skill）转成参考，每个 tick 运行控制器（硬件上是一个线程，仿真中逐步推进），处理启动插值、命令超时和故障，并把手指等直通关节原样传递。Controller.step 依次运行 observe、forward（注入的 ONNX、TorchScript 或远程模型）和后处理，返回一个 JointTarget；hiwbc.load 根据 controller/robot profile 构建它，下面是 controllers/ 和 references/（ClipPlayer、行为）。可选的 python -m hiwbc.serve 在工作站上运行模型前向。WbcRobot 把所有关节的 PD 目标发给 hiRobot 的本体驱动，驱动与真机或 MuJoCo 通信；hiWBC 使用 hiRobot 的 register_layer、Action、Observation、DofMap、MotionClip 和运动学。](assets/architecture.png)
 
 控制器计算 `(state, reference) -> joint targets`，不占有硬件。`WbcRobot` 是 hiWBC 向 hiRobot 注册的 `wbc` layer，
-它每个 tick 在下层机器人上运行控制器，并把目标经过 hiRobot 的安全门发出去。对调用方来说，它只是一个多了几种动作模式的
-hiRobot `Robot`。核心概念见[架构](docs/architecture.zh-CN.md)。
+它每个 tick 在下层机器人上运行控制器，并把目标经过 hiRobot 的安全门发出去。核心概念见[架构](docs/architecture.zh-CN.md)。
+
+## 统一接口
+
+上层把带 `wbc` layer 的机器人当作普通的 hiRobot `Robot`：只发高层命令，不碰关节目标，也不碰 policy 输入。换机器人只改配置名。
+
+| 组成 | 是什么 |
+| --- | --- |
+| `make_robot("<config>")`（hiRobot） | 打开配置里有 `wbc` layer 的机器人：自带配置（`hiwbc.robot_configs()`：`g1_sonic`、`g1_unitree_loco`、`engineai_pm01_loco` 等），或自己的配置加上 `layers: [{type: wbc, profile: <controller>/<robot>}]` |
+| [`WbcRobot(inner, profile)`](docs/api.zh-CN.md#wbcrobothirobot-layer) | 套在任意 hiRobot 机器人外面的 `wbc` layer；`action_modes`、`base_velocity_limits`、`direct_joints`、`send_action`、`hold`、`get_status`、`reset` |
+| [命令](docs/guides/robot.zh-CN.md#3-命令)（`Action.mode`） | `BASE_VELOCITY`（`base_velocity` `[vx, vy, wz]`）、`BASE_POSE`（`base_target` `[x, y, yaw]`）、`CARTESIAN`（`ee_targets` 手部位姿）、`MOTION_LATENT`（`latent`）、`MOTION_CLIP`（`motion`，一个 `MotionClip`）；`action_modes` 列出当前控制器接受哪些 |
+| Layer skill | `list_layer_skills()`、`run_layer_skill(name)`、`stop_layer_skill()`：`stand`，以及 checkpoint 里自带的动作 |
+| [`hiwbc.load("<controller>/<robot>")`](docs/api.zh-CN.md#profile)、`profile_info` | 用训练时的取值和 checkpoint 构建控制器；`profile_info` 不加载就描述它 |
+| [`Controller.step(state, reference)`](docs/api.zh-CN.md#controller) | layer 下面的接口约定：`ControllerState`、`Reference` → `JointTarget` |
+| [`python -m hiwbc.serve`](docs/guides/robot.zh-CN.md#8-远程推理) | 在工作站上运行模型前向（`runtime: remote`） |
+
+## 支持的控制器
+
+| 机器人 | 控制器（自带配置：`vx` / `vy` / `wz` 范围） | 验证 |
+| --- | --- | --- |
+| Unitree G1 | `sonic`（`g1_sonic`：-0.8..1.0 / -0.5..0.5 / -1.0..1.0）、`unitree_loco`（`g1_unitree_loco`：同上，归一化）、`smooth_loco`、`amo_loco`、`asap_tracker`、`twist_tracker`、`beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`、`supermimic`、`blinkmimic` / `xmimic` | 仿真；RoboJuDo 那几个上过真机 |
+| 其他人形 | `engineai_loco`：众擎 PM01（`engineai_pm01_loco`：0.4..0.8 / 0 / -0.5..0.5）、T800（`engineai_t800_loco`：0..0.8 / 0 / -0.5..0.5）；`roboparty_loco`：Roboto Origin（`roboparty_rpo_loco`：-0.3..0.6 / -0.3..0.3 / -0.8..0.8）、RP1（`roboparty_rp1_loco`：-0.3..0.5 / -0.3..0.3 / -0.8..0.8） | 仿真 |
+| 小型和轮式机器人 | `beni_loco`：Mondo Beni（`mondo_beni_loco`：-1.5..1.5 / 0 / -3.0..3.0）；`microduck_loco`：Pollen Microduck（没有自带配置和范围；套在 `pollen_microduck_mujoco` 外面） | 仿真 |
+
+范围（m/s、rad/s）取自各 profile 的 `velocity_limits`；"RoboJuDo 那几个上过真机"指 `unitree_loco`、`smooth_loco`、
+`amo_loco` 和五个 `*_tracker` 之前在真机 G1 上跑过，走的是 RoboJuDo 而不是 hiWBC。policy、观测和参考见
+[支持的控制器](docs/supported_controllers.zh-CN.md)。
 
 ## 仓库结构
 
@@ -101,29 +123,21 @@ hiWBC/
 │   ├── remote.py            # 远程模型前向：RemoteFn、make_remote、传输格式
 │   ├── serve.py             # python -m hiwbc.serve：前向服务
 │   ├── math_utils.py        # 四元数 / 投影重力工具函数（纯 numpy）
-│   ├── configs/             # 每个 <controller>/<robot> 一份 profile：训练时的数值 + checkpoint 加载
-│   │   └── sonic/unitree_g1.py  # 例如 SONIC_G1（关节顺序 / 增益 / 动作缩放）+ 观测布局
 │   ├── references/          # ClipPlayer：MotionClip -> 每个 tick 的参考（重采样、朝向、窗口）
-│   └── controllers/         # 平铺：每个文件一个控制器
-│       ├── echo.py          # 无依赖的桩：保持默认姿态
-│       ├── engineai.py      # engineai_loco：众擎 PM01 / T800（1128 维 AMP 行走，15 帧历史）
-│       ├── unitree.py       # unitree_loco：速度命令行走
-│       ├── smooth.py        # smooth_loco：带历史的速度命令行走
-│       ├── amo.py           # amo_loco：速度 + 高度 / 躯干命令（AMO）
-│       ├── microduck.py     # microduck_loco：Pollen 的 Microduck（obs.rs 的 61 维布局）
-│       ├── beni.py          # beni_loco：Mondo 的 Beni（Open-Beni 的 40 维布局，GRU）
-│       ├── roboparty.py     # roboparty_loco：RoboParty 的 RPO / RP1（robolab 观测，多帧堆叠）
-│       ├── asap.py          # asap_tracker：相位驱动的动作跟踪
-│       ├── _tracker.py      # 下面四个跟踪器的共享基类
-│       ├── twist.py         # twist_tracker
-│       ├── beyondmimic.py   # beyondmimic_tracker
-│       ├── protomotions.py  # protomotions_tracker
-│       ├── kungfubot.py     # kungfubot_tracker
-│       ├── supermimic.py    # supermimic：SuperMimic 跟踪器（非官方复现）
-│       ├── blinkmimic.py    # blinkmimic：BlinkMimic / XMimic 跟踪器
-│       ├── sonic.py         # sonic：SONIC 编码器 → motion token → 解码器（与机器人无关）
-│       └── sonic_planner.py # SONIC 的行走 planner：速度命令 -> 参考动作
+│   ├── controllers/         # 与机器人无关的代码，每个控制器一个文件夹（用注册名）
+│   │   ├── _tracker.py      # 四个 *_tracker 控制器的共享基类
+│   │   ├── echo/            # 无依赖的桩：保持默认姿态
+│   │   ├── unitree_loco/    # controller_unitree_loco.py：速度命令行走
+│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/
+│   │   ├── asap_tracker/  twist_tracker/  beyondmimic_tracker/  protomotions_tracker/  kungfubot_tracker/
+│   │   ├── supermimic/  blinkmimic/  manager_policy/   # manager_policy：实验性，暂无文档
+│   │   └── sonic/           # controller_sonic.py（编码器 → token → 解码器）+ planner_sonic.py
+│   └── configs/             # 和具体机器人绑定的东西，随包安装
+│       ├── <controller>/<robot>.py  # profile：训练时的数值 + checkpoint 加载（hiwbc.load）
+│       │                    #   例如 sonic/unitree_g1.py：SONIC_G1（关节顺序 / 增益 / 动作缩放）
+│       └── robots/*.yaml    # 带 wbc layer 的 hiRobot 配置（hiwbc.robot_configs()、make_robot("g1_sonic")）
 ├── tests/                   # pytest 测试集；policy 都是桩，不需要 GPU 或权重
+├── examples/                # 可以复制的程序和机器人配置（不在安装的包里）
 ├── docs/
 │   ├── supported_controllers.md  # 每个控制器：policy、观测、参考
 │   ├── architecture.md      # 整体结构、核心概念和这棵目录树
@@ -135,25 +149,17 @@ hiWBC/
 
 </details>
 
-## 支持的控制器
-
-速度命令行走（`unitree_loco`、`smooth_loco`、`amo_loco`，以及 Pollen Robotics Microduck 用的 `microduck_loco`、仿真里 Mondo Robotics Beni 用的 `beni_loco`、众擎 PM01 和 T800 用的 `engineai_loco`、RoboParty Roboto Origin 和 RP1 用的 `roboparty_loco`）、参考动作跟踪（`asap_tracker`、`twist_tracker`、
-`beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`、`supermimic`、`blinkmimic` 及其 `xmimic`
-variant），以及 SONIC 的 motion token 模型（`sonic`）。各控制器的 policy、观测和参考见
-[支持的控制器](docs/supported_controllers.zh-CN.md)。
-
 ## 快速开始
 
-核心依赖 numpy 和 hiRobot；如果 pip 找不到 hiRobot，先安装它。extras 补上 checkpoint 需要的依赖：
+**安装。** 核心依赖 numpy 和 hiRobot（如果 pip 找不到 hiRobot，先安装它）；extras 补上 checkpoint 需要的依赖：
 
 ```bash
 git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .                 # 核心：接口约定 + 控制器
-# extras：torch（TorchScript checkpoint）· onnx（ONNX checkpoint，例如 SONIC）· dev（pytest、ruff）
-python -m pytest                 # policy 都是桩；不需要 GPU 或权重
+pip install -e .                 # extras：torch（TorchScript）· onnx（ONNX，例如 SONIC）· dev（pytest、ruff）
+python -m hiwbc.setup g1_sonic   # 从上游装运行时、下载 checkpoint；先询问（--yes 不问）；--check、--dry-run、--json
 ```
 
-**单独运行一个控制器。** 控制器是一个纯步进函数，所以不需要机器人也能运行。用一个桩前向函数（不需要权重）：
+**单独运行一个控制器。** 控制器是一个纯步进函数，所以不需要机器人也能运行，这里用桩前向函数代替权重：
 
 ```python
 import numpy as np
@@ -175,7 +181,7 @@ target = ctrl.step(state, Reference(kind=ReferenceKind.VELOCITY, value=np.array(
 target.position  # (12,) PD 位置目标
 ```
 
-checkpoint 在磁盘上时，profile 用 policy 训练时的取值构建控制器，并加载它的 checkpoint：
+checkpoint 在磁盘上时，profile 用训练时的取值构建控制器并加载 checkpoint：
 
 ```python
 import hiwbc
@@ -200,20 +206,20 @@ robot.hold()              # 站住
 robot.disconnect()
 ```
 
-G1 在 5 秒内向前走约 1.5 m，然后站住。在真机上，layer 运行自己的控制线程，最后一条命令之后 0.5 秒机器人站住。
-同样的 `layers:` 条目放进真机的 hiRobot 配置即可。
+G1 在 5 秒内向前走约 1.5 m，然后站住。换一个配置名，同样的循环就让另一台机器人走（`g1_unitree_loco`、
+`engineai_t800_loco`、`mondo_beni_loco` 等）；它的速度范围看 `robot.base_velocity_limits`。在真机上，layer
+运行自己的控制线程，最后一条命令之后 0.5 秒站住。
+
+上面这些片段，以及远程推理配置和 BlinkMimic 配置，在 [`examples/`](examples/README.zh-CN.md) 里有可以直接运行的文件。
 
 **在浏览器里查看。** hi 栈的网页界面 [hiApp](https://github.com/humanoidintelligence/hiApp) 能显示带 `wbc` layer
-的机器人，并用键盘或方向键盘让它行走。它用来查看和调试；它的命令和你自己的代码一样经过命令租约和安全门。
-装在已经有 hiWBC 的环境里：
+的机器人，并用键盘让它行走；它的命令和你自己的代码一样经过命令租约和安全门。装在已经有 hiWBC 的环境里（远程访问见 hiApp 的 README）：
 
 ```bash
 git clone https://github.com/humanoidintelligence/hiApp.git && cd hiApp
 pip install -e '.[camera]'
 hiapp --config g1_sonic                # 打开 http://127.0.0.1:8600/
 ```
-
-界面操作，以及从内网、外网访问的方法，见 hiApp 的 README。
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/hiapp/overview-zh-dark.png"><img src="assets/hiapp/overview-zh-light.png" alt="hiApp 首页，仿真 G1 运行 SONIC：3D 模型、基座姿态和关节、头部相机、行走控件"></picture>
 
@@ -263,7 +269,7 @@ SuperMimic 权重。`blinkmimic` 控制器遵循 [BlinkMimic](https://github.com
 `xmimic` variant 遵循 [XMimic](https://github.com/nico-bohlinger/xmimic)（MIT；Bohlinger 和 Peters，"XMimic and
 XSoma: Learning Humanoid Motion Tracking and Locomotion in Under a Minute"，[arXiv:2611.20452](https://arxiv.org/abs/2611.20452)）。
 两者都不发布权重，在 LAFAN1（CC BY-NC-ND 4.0）上训出的 policy 只能用于非商业用途。policy 本身来自
-[支持的控制器](#支持的控制器)中链接的项目。
+[支持的控制器](docs/supported_controllers.zh-CN.md)中链接的项目。
 
 ## 许可证
 

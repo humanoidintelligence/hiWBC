@@ -18,7 +18,7 @@ hiRobot 本身不含 WBC 代码；它通过 `hirobot.drivers` entry point 找到
 ## 1. 带 `wbc` layer 的机器人配置
 
 ```yaml
-# g1_sonic.yaml：MuJoCo G1 上的 SONIC
+# src/hiwbc/configs/robots/g1_sonic.yaml：MuJoCo G1 上的 SONIC（随包安装，make_robot("g1_sonic")）
 defaults: [robots/unitree_g1_mujoco_standing]   # 自由站在地面上的 G1
 
 assembly:
@@ -44,11 +44,21 @@ layers:
 `hiwbc.load`（`variant`、`checkpoint_dir`、`device`、`providers` 等）。见
 [Layer 选项](#6-layer-选项)。
 
+[`examples/g1_sonic_walk.py`](../../examples/g1_sonic_walk.py) 按名字打开它，先用 `BASE_VELOCITY` 往前走，
+再用 `BASE_POSE` 回到起点：
+
+```bash
+python -m hiwbc.setup g1_sonic   # SONIC 的 checkpoint
+python examples/g1_sonic_walk.py
+```
+
+核心部分：
+
 ```python
 import numpy as np
 from hirobot import Action, ControlMode, make_robot
 
-robot = make_robot("g1_sonic.yaml")
+robot = make_robot("g1_sonic")
 robot.action_modes        # (BASE_VELOCITY, MOTION_LATENT, MOTION_CLIP, CARTESIAN, BASE_POSE)
 robot.connect()
 
@@ -233,14 +243,15 @@ python -m hiwbc.serve --profile sonic/unitree_g1 --host 0.0.0.0 --port 5555
 #   [--variant low_latency] [--option checkpoint_dir=/data/sonic] [--option providers=CUDAExecutionProvider]
 ```
 
-在机器人上，给 `wbc` layer 加上：
+在机器人上，给 `wbc` layer 加上（完整配置见
+[`examples/g1_sonic_remote.yaml`](../../examples/g1_sonic_remote.yaml)）：
 
 ```yaml
 layers:
   - type: wbc
     profile: sonic/unitree_g1
     runtime: remote
-    endpoint: tcp://192.168.123.10:5555
+    endpoint: tcp://<workstation>:5555
     remote_timeout_s: 0.015
 ```
 

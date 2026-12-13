@@ -7,8 +7,8 @@ touch balance, locomotion, or the vendor control loop.
 
 # Importing the controllers package registers the built-in controllers.
 from . import controllers  # noqa: F401
+from .configs import robot_configs
 from .controller import Controller
-from .examples import robot_configs
 from .registry import (
     Profile,
     available_controllers,
@@ -30,7 +30,7 @@ from .types import (
     ReferenceSource,
 )
 
-__version__ = "0.0.7"   # the only place the version is written (pyproject reads it)
+__version__ = "0.0.8"   # the only place the version is written (pyproject reads it)
 
 __all__ = [
     "BehaviorSpec",

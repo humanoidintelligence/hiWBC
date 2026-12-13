@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ...controllers.asap import AsapObsScales, AsapTrackerController
+from ...controllers.asap_tracker import AsapObsScales, AsapTrackerController
 from ...registry import register_profile
 from ...runtime import load_onnx_runner
-from .._common import ROBOJUDO_MODELS, checkpoint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info
 
 JOINT_NAMES = (
     "left_hip_pitch", "left_hip_roll", "left_hip_yaw", "left_knee",
@@ -96,4 +96,5 @@ register_profile(
     variants={"default": CR7, "horse_squat": HORSE_SQUAT, "dance_0605": DANCE_0605},
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "providers": None},
     description="ASAP motion trackers on the G1, one baked-in motion per variant",
+    info=lambda v, o: files_info(o["checkpoint_dir"], v.checkpoint),
 )

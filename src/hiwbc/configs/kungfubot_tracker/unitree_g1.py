@@ -15,10 +15,10 @@ tree matches PHC's model; the 6 wrist joints the policy lacks stay at 0.
 from __future__ import annotations
 
 from ...controllers._bodyfk import load_kinematics
-from ...controllers.kungfubot import KungfuBotTrackerController
+from ...controllers.kungfubot_tracker import KungfuBotTrackerController
 from ...registry import register_profile
 from ...runtime import load_onnx_runner
-from .._common import ROBOJUDO_MODELS, checkpoint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info
 
 #: G1 29-DoF MJCF from unitreerobotics/unitree_ros (hiRobot's ``unitree_g1_mujoco`` model).
 G1_MJCF = "~/.cache/hirobot/assets/unitree_ros/robots/g1_description/g1_29dof_rev_1_0.xml"
@@ -85,4 +85,5 @@ register_profile(
     variants={"default": DEFAULT},
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "providers": None, "mjcf": G1_MJCF},
     description="KungfuBot2 (PBHC) general tracker on the G1 (23 joints; test checkpoint)",
+    info=lambda v, o: files_info(o["checkpoint_dir"], v["checkpoint"]),
 )

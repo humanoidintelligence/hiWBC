@@ -8,28 +8,31 @@ import numpy as np
 import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers
-from hiwbc.controllers.blinkmimic import (
-    FRAME_DIM,
+from hiwbc.configs.blinkmimic.unitree_g1 import (
+    BLINKMIMIC_JOINT_NAMES,
     G1_ACTION_SCALE,
     G1_DEFAULT_POS,
     G1_EFFORT,
     G1_KD,
     G1_KP,
-    GOAL_DIM,
-    NUM_JOINTS,
-    OBS_DIM,
+)
+from hiwbc.controllers.blinkmimic import (
     BlinkMimicController,
     PolicyRunner,
     bf16_round,
+    frame_dim,
+    goal_dim,
     goal_features,
     load_npz_runner,
     load_pt_runner,
     mat_to_6d,
+    obs_dim,
     self_check,
 )
 from hiwbc.math_utils import quat_mul
 
-N = NUM_JOINTS
+N = len(BLINKMIMIC_JOINT_NAMES)
+OBS_DIM, FRAME_DIM, GOAL_DIM = obs_dim(N), frame_dim(N), goal_dim(N)
 IDENTITY = np.array([0.0, 0.0, 0.0, 1.0])
 
 
@@ -37,6 +40,7 @@ def _ctl(fn, **kw):
     kw.setdefault("bound_torque", False)
     return BlinkMimicController(
         forward_fn=fn,
+        joint_names=BLINKMIMIC_JOINT_NAMES,
         default_pos=np.linspace(-0.3, 0.3, N),
         action_scale=np.full(N, 0.5),
         kp=np.full(N, 40.0),
@@ -161,6 +165,7 @@ def test_bound_torque_clips_pd_torque():
     kp[3] = 0.0
     with pytest.raises(ValueError, match="kp > 0"):
         BlinkMimicController(forward_fn=lambda obs: np.zeros(N, np.float32),
+                             joint_names=BLINKMIMIC_JOINT_NAMES,
                              default_pos=np.zeros(N), action_scale=np.full(N, 0.5), kp=kp,
                              kd=np.full(N, 2.0), effort=np.full(N, 25.0), bound_torque=True)
 
@@ -453,7 +458,6 @@ def test_real_blinkmimic_checkpoint_loads():
 def test_clip_reference_matches_goal_features_and_stops_before_last_frame():
     from dataclasses import dataclass, field
 
-    from hiwbc.controllers.blinkmimic import BLINKMIMIC_JOINT_NAMES
     from hiwbc.references import ClipPlayer
 
     @dataclass

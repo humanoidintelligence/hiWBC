@@ -20,7 +20,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...controllers.beni import BeniLocoController
+from ...controllers.beni_loco import BeniLocoController
 from ...registry import register_profile
 from ...runtime import load_onnx_runner
 from .._common import checkpoint
@@ -35,6 +35,16 @@ OBS_JOINT_NAMES = ("L1", "R1", "head_yaw_joint", "L2", "R2", "LW", "RW")
 DEFAULT_POS = (0.3, 0.3, 0.5, 0.5, 0.0, 0.0, 0.0)
 KP = (0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 3.0)
 KD = (0.02, 0.02, 0.02, 0.02, 0.004, 0.004, 0.05)
+#: Per-joint action scale, in ``JOINT_NAMES`` order (hips/knees 0.25 rad, wheels 20 rad/s, head 0.5 rad).
+ACTION_SCALE = (0.25, 0.25, 0.25, 0.25, 20.0, 20.0, 0.5)
+#: Wheel indices in ``JOINT_NAMES`` order (LW, RW): velocity-driven at ``kp = 0``.
+WHEELS = (4, 5)
+#: Per-tick ramp caps on the command (m/s, rad/s): ``physics.mjs step()``.
+VX_STEP, WZ_STEP = 0.03, 0.06
+#: Trained body-pose ranges (beni_velocity_flat_env_cfg.py): pitch rad, roll rad, height m.
+BODY_POSE_RANGE = ((-0.1, 0.1), (-0.1, 0.1), (0.10, 0.12))
+#: Default body pose (inside the trained range).
+BODY_POSE_DEFAULT = (0.0, 0.0, 0.11)
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,9 @@ def build(v: Variant, options: dict) -> BeniLocoController:
     return BeniLocoController(
         default_pos=DEFAULT_POS, forward_fn=fn, joint_names=JOINT_NAMES,
         obs_joint_names=OBS_JOINT_NAMES, kp=KP, kd=KD,
+        action_scale=ACTION_SCALE, wheels=WHEELS,
+        vx_step=VX_STEP, wz_step=WZ_STEP,
+        body_pose_range=BODY_POSE_RANGE, body_pose_default=BODY_POSE_DEFAULT,
         head_gyro_key=options["head_gyro_key"], velocity_limits=v.velocity_limits)
 
 

@@ -15,9 +15,12 @@ control loop, joint mapping and first power-on.
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | `amo/amo_jit.pt` + `adapter_jit.pt` + `adapter_norm_stats.pt` | 15 driven, 23 observed |
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck) (Pollen Robotics, not G1) | `velstand.onnx` from [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) | 14 of the duck's 15 |
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni) (Mondo Robotics' Beni, not G1; simulation only) | `policy.onnx` from Open-Beni's `assets/models/` | 7 of Beni's 8 |
-| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) Roboto Origin and RP1 (not G1) | `policy.onnx` from [roboparty_inference](https://github.com/Roboparty/roboparty_inference) (GPL-3.0, download yourself) | all 23 (RPO) / 28 (RP1) |
+| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) Roboto Origin and RP1 (not G1) | `policy.onnx` from [roboparty_inference](https://github.com/Roboparty/roboparty_inference) (GPL-3.0; `python -m hiwbc.setup` fetches it from upstream) | all 23 (RPO) / 28 (RP1) |
 
 All run at 50 Hz except `beni_loco` (100 Hz). Joint names below drop the `_joint` suffix.
+
+To walk one of the shipped robot configs in MuJoCo on a velocity command, run
+[`examples/sim_walk.py`](../../examples/sim_walk.py) (`--list` shows the configs and what each needs).
 
 ## Joint orders
 
@@ -101,7 +104,7 @@ The unitree_rl_lab policy drives all 29 joints in IsaacLab order, has no gait
 clock, and takes a 5-tick history.
 
 ```python
-from hiwbc.controllers.unitree import ObsScales
+from hiwbc.controllers.unitree_loco import ObsScales
 
 G1_29_DEFAULT = [  # IsaacLab order
     -0.1, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.3, 0.3, 0.3, -0.2, -0.2,
@@ -130,7 +133,7 @@ normalized and multiplied by `max_cmd`.
 ## `smooth_loco`
 
 ```python
-from hiwbc.controllers.smooth import SmoothObsScales
+from hiwbc.controllers.smooth_loco import SmoothObsScales
 
 SMOOTH_DEFAULT = [-0.4, 0.0, 0.0, 0.8, -0.35, 0.0] * 2 + [0.0] * 9   # 21-DoF order
 
@@ -176,7 +179,7 @@ proprio frames.
 
 ```python
 from hiwbc import make_controller
-from hiwbc.controllers.amo import load_amo_runners
+from hiwbc.controllers.amo_loco import load_amo_runners
 
 AMO_OBS_DEFAULT = (
     [-0.1, 0.0, 0.0, 0.3, -0.2, 0.0] * 2         # legs
@@ -487,10 +490,11 @@ hiWBC does not support yet.
 joints) and RP1 (28 joints). The profiles run the walking ONNX policies that
 RoboParty's deploy runtime ships.
 
-**The policies are GPL-3.0. hiWBC does not include or download them.** Get them
-yourself from [Roboparty/roboparty_inference](https://github.com/Roboparty/roboparty_inference)
-(`robots/<robot>/models/`; hiWBC was checked against commit `49c7872`) and put
-them in `~/.cache/hiwbc/roboparty/<robot>/`, or set `HIWBC_ROBOPARTY_MODELS`:
+**The policies are GPL-3.0. hiWBC does not bundle or re-host them.**
+`python -m hiwbc.setup roboparty_loco/rpo` (or `roboparty_loco/rp1`) downloads them
+from [Roboparty/roboparty_inference](https://github.com/Roboparty/roboparty_inference)
+at commit `49c7872` (`robots/<robot>/models/`, sha256-checked). To place them by
+hand, put them in `~/.cache/hiwbc/roboparty/<robot>/`, or set `HIWBC_ROBOPARTY_MODELS`:
 
 ```text
 ~/.cache/hiwbc/roboparty/rpo/policy.onnx        rpo/policy_amp.onnx

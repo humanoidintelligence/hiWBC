@@ -1,0 +1,3 @@
+# The sdist also ships the top-level examples/ (not part of the wheel).
+graft examples
+global-exclude __pycache__ *.py[cod]

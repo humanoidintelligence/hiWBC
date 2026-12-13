@@ -16,7 +16,7 @@
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck)（Pollen Robotics 的 15 关节小鸭；[ONNX](https://huggingface.co/pollen-robotics/microduck-policies)） | 角速度、投影重力、关节位置 / 速度、上一步动作，命令加可选的头部和身体姿态；布局同机器人自带的 `obs.rs` |
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni)（Mondo Robotics 的两轮轮腿 Beni；只用于仿真，真机自己平衡） | 机身和头部陀螺、投影重力、命令 `vx, wz`、关节位置 / 速度、上一步动作、身体姿态和云台命令；GRU，100 Hz，轮子用速度控制 |
 | `engineai_loco` | [engineai_rl_lab](https://github.com/engineai-robotics/engineai_rl_lab)（众擎 PM01 和 T800 人形，AMP 行走；众擎原生 SDK 的 `RlLabRunner` 部署） | 关节位置 / 速度、上一步动作、陀螺、投影重力各 15 帧（按项排，最早的在前），再接命令 `vx, vy, wz`；1128 维输入，23 关节，100 Hz |
-| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin（23 关节）和 RP1（28 关节）；[ONNX](https://github.com/Roboparty/roboparty_inference)，GPL-3.0，需自行下载 | 角速度、投影重力、命令、关节位置 / 速度、上一步动作；堆叠 3 或 10 帧（robolab 训练时的布局） |
+| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin（23 关节）和 RP1（28 关节）；[ONNX](https://github.com/Roboparty/roboparty_inference)，GPL-3.0，由 `python -m hiwbc.setup` 从上游下载 | 角速度、投影重力、命令、关节位置 / 速度、上一步动作；堆叠 3 或 10 帧（robolab 训练时的布局） |
 
 **参考动作跟踪**：`ReferenceKind.MOTION_FRAMES`，各项放在 `frames` 中：
 

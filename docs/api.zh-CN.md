@@ -60,7 +60,7 @@ hiWBC 计算 `(ControllerState, Reference) -> JointTarget`。控制器不做任�
 | `WbcRobot` | 类 | `hiwbc.robot` | hiRobot layer（`type: wbc`）；它导入 `hirobot`，所以不从顶层重新导出 |
 | `make_remote`, `RemoteFn`, `ForwardTimeout`, `RemoteError` | 函数 / 类 | `hiwbc.remote` | 在 `hiwbc.serve` 上运行控制器的模型前向 |
 | `ModelServer` | 类 | `hiwbc.serve` | 前向服务（`python -m hiwbc.serve`） |
-| `robot_configs` | 函数 | `hiwbc.examples` | hiWBC 自带的机器人配置，名字 -> 路径（[WbcRobot](#wbcrobothirobot-layer)） |
+| `robot_configs` | 函数 | `hiwbc.configs` | hiWBC 自带的机器人配置，名字 -> 路径（[WbcRobot](#wbcrobothirobot-layer)） |
 | `__version__` | str | `hiwbc` | 包版本 |
 
 导入 `hiwbc` 会导入 `hiwbc.controllers`，从而注册内置控制器。控制器类在各自的模块里：
@@ -68,20 +68,21 @@ hiWBC 计算 `(ControllerState, Reference) -> JointTarget`。控制器不做任�
 | 模块 | 类和辅助函数 |
 |---|---|
 | `hiwbc.controllers.echo` | `EchoController` |
-| `hiwbc.controllers.unitree` | `UnitreeLocoController`, `ObsScales` |
-| `hiwbc.controllers.smooth` | `SmoothLocoController`, `SmoothObsScales` |
-| `hiwbc.controllers.asap` | `AsapTrackerController`, `AsapObsScales` |
-| `hiwbc.controllers.amo` | `AmoLocoController`, `load_amo_runners` |
-| `hiwbc.controllers.twist` | `TwistTrackerController` |
-| `hiwbc.controllers.beyondmimic` | `BeyondMimicTrackerController` |
-| `hiwbc.controllers.protomotions` | `ProtoMotionsTrackerController` |
-| `hiwbc.controllers.kungfubot` | `KungfuBotTrackerController` |
-| `hiwbc.controllers.supermimic` | `SuperMimicController`, `goal_features`, `load_onnx_runner`, `SUPERMIMIC_JOINT_NAMES` |
-| `hiwbc.controllers.blinkmimic` | `BlinkMimicController`, `goal_features`, `load_npz_runner`, `load_pt_runner`, `self_check`, `load_onnx_motion`, `BLINKMIMIC_JOINT_NAMES`, G1 表（`G1_DEFAULT_POS`、`G1_ACTION_SCALE`、`G1_KP`、`G1_KD`、`G1_EFFORT`） |
+| `hiwbc.controllers.unitree_loco` | `UnitreeLocoController`, `ObsScales` |
+| `hiwbc.controllers.smooth_loco` | `SmoothLocoController`, `SmoothObsScales` |
+| `hiwbc.controllers.asap_tracker` | `AsapTrackerController`, `AsapObsScales` |
+| `hiwbc.controllers.amo_loco` | `AmoLocoController`, `load_amo_runners` |
+| `hiwbc.controllers.twist_tracker` | `TwistTrackerController` |
+| `hiwbc.controllers.beyondmimic_tracker` | `BeyondMimicTrackerController` |
+| `hiwbc.controllers.protomotions_tracker` | `ProtoMotionsTrackerController` |
+| `hiwbc.controllers.kungfubot_tracker` | `KungfuBotTrackerController` |
+| `hiwbc.controllers.supermimic` | `SuperMimicController`, `goal_features`, `obs_dim`, `goal_dim`, `load_onnx_runner` |
+| `hiwbc.controllers.blinkmimic` | `BlinkMimicController`, `goal_features`, `load_npz_runner`, `load_pt_runner`, `self_check`, `load_onnx_motion`, `obs_dim`, `goal_dim`, `frame_dim` |
 | `hiwbc.controllers.sonic` | `SonicController`, `SonicRobotConfig`, `SonicObsConfig`, `ENCODER_MODE_IDS`, `load_onnx_runner`, `vr_3point`, `VR_3POINT_NAMES` |
-| `hiwbc.controllers.sonic_planner` | `SonicPlanner`, `LocomotionMode`, `velocity_command`, `load_planner_runner` |
-| `hiwbc.configs.blinkmimic.unitree_g1` | `check_onnx_metadata` |
-| `hiwbc.configs.sonic.unitree_g1` | `SONIC_G1`, `SONIC_VARIANTS`，G1 表（`G1_JOINT_NAMES`、`G1_JOINT_NAMES_MUJOCO`、`G1_DEFAULT_POS`、`G1_ACTION_SCALE`、`G1_KP`、`G1_KD`……） |
+| `hiwbc.controllers.sonic.planner_sonic` | `SonicPlanner`, `LocomotionMode`, `velocity_command`, `load_planner_runner` |
+| `hiwbc.configs.blinkmimic.unitree_g1` | `check_onnx_metadata`、`BLINKMIMIC_JOINT_NAMES`，G1 表（`G1_DEFAULT_POS`、`G1_ACTION_SCALE`、`G1_KP`、`G1_KD`、`G1_EFFORT`） |
+| `hiwbc.configs.supermimic.unitree_g1` | `SUPERMIMIC_JOINT_NAMES` |
+| `hiwbc.configs.sonic.unitree_g1` | `SONIC_G1`, `SONIC_VARIANTS`，G1 表（`G1_JOINT_NAMES`、`G1_JOINT_NAMES_MUJOCO`、`G1_DEFAULT_POS`、`G1_ACTION_SCALE`、`G1_KP`、`G1_KD`、`G1_VR_3POINT_BODIES`、`G1_VR_3POINT_OFFSETS`、`G1_VR_3POINT_DEFAULT_POS`、`G1_VR_3POINT_DEFAULT_QUAT`……） |
 | `hiwbc.configs.<controller>.<robot>` | 每个 profile 一个模块（见 [Profile](#profile)） |
 | `hiwbc.references` | `ClipPlayer`, `require_clip` |
 | `hiwbc.math_utils` | 四元数和投影重力的辅助函数 |
@@ -254,7 +255,7 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | 函数 | 说明 |
 |---|---|
 | `load(profile, **options) -> Controller` | 构建控制器。`options` 是 `variant` 加上该 profile 的 `default_options`；其他键抛出 `TypeError`，未知 variant 抛出 `ValueError`。checkpoint 在这里加载，所以文件缺失会立刻报错。`runtime="remote"`、`endpoint`、`remote_timeout_s` 让前向在服务器上运行（[远程推理](#远程推理)） |
-| `profile_info(profile, options=None) -> dict` | `load(profile, **options)` 会建出什么，但不加载 checkpoint，也不导入模型运行时：`description`、`variant`、`joint_names`（控制器驱动的关节）、`velocity_limits`（同 `WbcRobot.base_velocity_limits`）、`missing_files`（`load` 要打开但磁盘上没有的 checkpoint 文件；`[]` 表示齐了）。`options` 可以是整个 `wbc` layer 条目：不是该 profile 选项的键会忽略。profile 没描述的字段是 `None`；`sonic/unitree_g1` 和 `unitree_loco/unitree_g1` 全都描述了。未知 profile 抛出 `KeyError`，未知 variant 抛出 `ValueError` |
+| `profile_info(profile, options=None) -> dict` | `load(profile, **options)` 会建出什么，但不加载 checkpoint，也不导入模型运行时：`description`、`variant`、`joint_names`（控制器驱动的关节）、`velocity_limits`（同 `WbcRobot.base_velocity_limits`）、`missing_files`（`load` 要打开但磁盘上没有的 checkpoint 文件；`[]` 表示齐了）。`options` 可以是整个 `wbc` layer 条目：不是该 profile 选项的键会忽略。profile 没描述的字段是 `None`。除 `echo/default` 外每个自带的 profile 都给出 `missing_files`；`sonic/unitree_g1`、`unitree_loco/unitree_g1` 和非 G1 机器人的 profile 还给出 `joint_names`，其中除 `microduck_loco/pollen_microduck` 外都给出 `velocity_limits`。未知 profile 抛出 `KeyError`，未知 variant 抛出 `ValueError` |
 | `get_profile(name) -> Profile` | 返回 `Profile`（`name`、`variants`、`default_variant`、`default_options`、`description`、`info`）。首次使用时导入其模块 |
 | `available_profiles() -> list[str]` | 自带的和已注册的 profile。只列模块名而不导入，所以不会加载任何模型运行时 |
 | `register_profile(name, *, build, variants, default_options=None, description="", info=None)` | 从 `configs/` 模块注册一个 profile。`build(variant_data, options) -> Controller`；`info(variant_data, options) -> dict` 给出 `joint_names`、`velocity_limits`、`files`（checkpoint 路径），供 `profile_info` 用 |
@@ -294,7 +295,7 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 `~/.cache/hiwbc/engineai`，放 engineai_rl_lab 导出的 AMP 行走 ONNX，改名为 `pm01_amp_walk.onnx`、`t800_amp_walk.onnx`
 和 `t800_amp_walk_plane.onnx`（见[行走指南](guides/locomotion.zh-CN.md#engineai_loco)）。
 RoboParty 用 `$HIWBC_ROBOPARTY_MODELS` 或
-`~/.cache/hiwbc/roboparty`，分 `rpo/` 和 `rp1/` 放；这些 policy 是 GPL-3.0，需要自己从
+`~/.cache/hiwbc/roboparty`，分 `rpo/` 和 `rp1/` 放；这些 policy 是 GPL-3.0，`python -m hiwbc.setup` 从
 [roboparty_inference](https://github.com/Roboparty/roboparty_inference)（`robots/<robot>/models/`）下载。
 
 ## 动作片段
@@ -484,7 +485,7 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 | `roboparty_rpo_loco` | RPO（`roboparty_rpo_mujoco`） | `roboparty_loco/rpo` | `onnx` extra、`rpo/policy.onnx` |
 | `roboparty_rp1_loco` | RP1（`roboparty_rp1_mujoco`） | `roboparty_loco/rp1` | `onnx` extra、`rp1/policy.onnx`、rp1_description 的 clone（不在 hirobot-assets 里） |
 
-每个文件的头部注释写了模型和 checkpoint 放在哪。用 `make_robot(path)` 打开。它们在 `hiwbc/hirobot_configs/robots/`，登记在 hiRobot 的 `hirobot.configs`
+每个文件的头部注释写了模型和 checkpoint 放在哪。用 `make_robot(path)` 打开。它们在 `hiwbc/configs/robots/`，登记在 hiRobot 的 `hirobot.configs`
 entry point 下，所以 hiRobot 也能按名字找到：
 `make_robot("g1_sonic")`、`defaults: [robots/g1_sonic]`。hiRobot 内置的同名配置优先。
 
@@ -587,7 +588,7 @@ tick（包括当前 tick），按项优先（term-major）排列，最旧的在�
 
 ### `amo_loco`
 
-`AmoLocoController`（`hiwbc.controllers.amo`），仿照 RoboJuDo 的 `AMOPolicy`
+`AmoLocoController`（`hiwbc.controllers.amo_loco`），仿照 RoboJuDo 的 `AMOPolicy`
 （[AMO](https://github.com/OpenTeleVision/AMO)）。policy 观测全部躯体关节，但只驱动前 `num_actions` 个
 （G1：观测 23 个，驱动 15 个）。一个 adapter MLP 把高度 / 躯干命令和手臂角度映射为观测的一部分，模型还有
 第二个输入。
@@ -629,7 +630,7 @@ tick（包括当前 tick），按项优先（term-major）排列，最旧的在�
 
 ### `microduck_loco`
 
-`MicroduckLocoController`（`hiwbc.controllers.microduck`），照 Pollen Robotics Microduck 守护进程的观测
+`MicroduckLocoController`（`hiwbc.controllers.microduck_loco`），照 Pollen Robotics Microduck 守护进程的观测
 （`duck-control/src/obs.rs`）。14 个关节，61 维输入，50 Hz；见[行走指南](guides/locomotion.zh-CN.md#microduck_loco)。
 
 | 参数 | 默认值 | 说明 |
@@ -645,7 +646,7 @@ tick（包括当前 tick），按项优先（term-major）排列，最旧的在�
 
 ### `engineai_loco`
 
-`EngineAILocoController`（`hiwbc.controllers.engineai`），照众擎原生 SDK 的 `RlLabRunner`（`rl_lab_runner.cc`）和
+`EngineAILocoController`（`hiwbc.controllers.engineai_loco`），照众擎原生 SDK 的 `RlLabRunner`（`rl_lab_runner.cc`）和
 engineai_rl_lab 的 AMP `PolicyCfg`。23 个关节，1128 维输入，100 Hz；见[行走指南](guides/locomotion.zh-CN.md#engineai_loco)。
 
 | 参数 | 默认 | 说明 |
@@ -662,24 +663,30 @@ engineai_rl_lab 的 AMP `PolicyCfg`。23 个关节，1128 维输入，100 Hz；�
 
 ### `beni_loco`
 
-`BeniLocoController`（`hiwbc.controllers.beni`），照 Open-Beni 策略的观测（`beni_velocity_flat_env_cfg.py`、
+`BeniLocoController`（`hiwbc.controllers.beni_loco`），照 Open-Beni 策略的观测（`beni_velocity_flat_env_cfg.py`、
 `web/game/physics.mjs`）。7 个关节，40 维输入，100 Hz；见[行走指南](guides/locomotion.zh-CN.md#beni_loco)。
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `default_pos`, `forward_fn` | 必填 | 7 个 home 角度（轮子为 0）；`obs (40,) -> action (7,)`，带状态（GRU） |
+| `joint_names`, `obs_joint_names` | 必填 | 动作顺序和观测顺序；观测到动作的映射由两者推出 |
+| `action_scale` | 必填 | 7 个关节各自的缩放 |
+| `wheels` | 必填 | 轮子在动作顺序里的下标（速度驱动） |
+| `vx_step`, `wz_step` | 必填 | 每拍命令最多变化多少（m/s、rad/s） |
+| `body_pose_range`, `body_pose_default` | 必填 | 训练时 `(pitch, roll, height)` 的范围，形状 (3, 2)，以及范围内的默认值 |
 | `head_gyro_key` | `"head_angular_velocity"` | 头部陀螺在 `state.extra` 里的键（3 个，rad/s） |
 | `control_hz` | `100` | |
 | `stand_command` | `(0, 0, 0)` | |
 
-`value` 是 `[vx, vy, wz]`，忽略 `vy`，每拍最多变 0.03 m/s 和 0.06 rad/s。`extra["body_pose"]`（`pitch, roll, height`，
-默认 `0, 0, 0.11`，裁到训练范围）和 `extra["head_yaw"]`（默认 0）可选。没有头部陀螺或宽度不对时报 `ValueError`。
-动作 `L1 R1 L2 R2 LW RW head_yaw`，缩放 `0.25 x4, 20 x2, 0.5`，不裁剪，不做 EMA。轮子以 `JointTarget.velocity`
+`value` 是 `[vx, vy, wz]`，忽略 `vy`，每拍最多变 `vx_step` 和 `wz_step`。`extra["body_pose"]`（`pitch, roll, height`，
+默认 `body_pose_default`，裁到 `body_pose_range`）和 `extra["head_yaw"]`（默认 0）可选。没有头部陀螺或宽度不对时报
+`ValueError`。不裁剪，不做 EMA。Beni 的取值（动作 `L1 R1 L2 R2 LW RW head_yaw`，缩放 `0.25 x4, 20 x2, 0.5`，
+每拍 0.03 m/s 和 0.06 rad/s，body pose 默认 `0, 0, 0.11`）在 `hiwbc.configs.beni_loco.mondo_beni` 里。轮子以 `JointTarget.velocity`
 （`20 a` rad/s）发出，kp 0，位置目标设成当前角度。轮子的 `default_pos` 或 `kp` 不为 0 时报 `ValueError`。
 
 ### `roboparty_loco`
 
-`RobopartyLocoController`（`hiwbc.controllers.roboparty`），照 RoboParty 训练环境（robolab）的 policy 观测。
+`RobopartyLocoController`（`hiwbc.controllers.roboparty_loco`），照 RoboParty 训练环境（robolab）的 policy 观测。
 23 个（RPO）或 28 个（RP1）关节，50 Hz；见[行走指南](guides/locomotion.zh-CN.md#roboparty_loco)。
 
 | 参数 | 默认值 | 说明 |
@@ -707,7 +714,7 @@ KungfuBot 和 H2H 需要其 profile 设置好的 FK），`asap_tracker` 和 `bey
 [行为](#行为)播放。除此之外，回放和朝向对齐由调用方负责。每个 `frames` 值在使用前展平。缺少某个键时抛出
 指明该键的 `ValueError`。
 
-四个跟踪控制器（`hiwbc.controllers.twist`、`beyondmimic`、`protomotions`、`kungfubot`）共用这些参数：
+四个跟踪控制器（`hiwbc.controllers.twist_tracker`、`beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`）共用这些参数：
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
@@ -769,6 +776,7 @@ KungfuBot 和 H2H 需要其 profile 设置好的 FK），`asap_tracker` 和 `bey
 | `motion_name` | `None` | 行为名。有 `motion_fn` 时必填 |
 | `motion_frames` | `None` | 内置动作的帧数。有 `motion_fn` 时必填 |
 | `anchor_body_index` | `None` | anchor body（`torso_link`）在 `body_quat_w` 中的索引。有 `motion_fn` 时必填 |
+| `waist_axes` | `()` | 从骨盆到躯干的 `(关节名, 轴)`，没有 `state.extra["torso_quat"]` 时用来算躯干姿态。G1 profile 传 `G1_WAIST_AXES`（`hiwbc.configs.beyondmimic_tracker.unitree_g1`） |
 
 | `frames` 键 | 内容 | 是否需要 |
 |---|---|---|
@@ -790,7 +798,8 @@ KungfuBot 和 H2H 需要其 profile 设置好的 FK），`asap_tracker` 和 `bey
    第 1 个 tick 都读第 0 帧。
 3. 参考 anchor 的朝向在第一个 tick 只按 yaw 转到机器人基座的朝向上。
 4. `motion_anchor_ori_b` 是参考 anchor 相对机器人躯干的姿态。躯干姿态在给出时取 `state.extra["torso_quat"]`，
-   否则是 `base_quat` 再经 `waist_yaw`、`waist_roll` 和 `waist_pitch` 关节角旋转（G1 从骨盆到躯干的链）。
+   否则是 `base_quat` 再经 `waist_axes` 的关节角旋转（G1 是 `waist_yaw`、`waist_roll`、`waist_pitch`，从骨盆到躯干
+   的链）。`waist_axes` 为空时就是 `base_quat`。
 5. 有状态估计器时，`motion_anchor_pos_b` 为零（取机器人 anchor 位置等于参考的 anchor 位置，即 RoboJuDo 的
    `override_robot_anchor_pos`），`base_lin_vel` 来自 `state.base_lin_vel`；它为 `None` 时 `next` 抛出
    `ValueError`。
@@ -845,18 +854,21 @@ KungfuBot 和 H2H 需要其 profile 设置好的 FK），`asap_tracker` 和 `bey
 
 ```python
 from hiwbc.controllers.supermimic import SuperMimicController
+from hiwbc.configs.supermimic.unitree_g1 import SUPERMIMIC_JOINT_NAMES
 
-ctrl = SuperMimicController.from_bundle("supermimic_deploy/assets")
-# 或：make_controller("supermimic", assets_dir="supermimic_deploy/assets")
+ctrl = SuperMimicController.from_bundle("supermimic_deploy/assets", joint_names=SUPERMIMIC_JOINT_NAMES)
+# 或：make_controller("supermimic", assets_dir="supermimic_deploy/assets", joint_names=SUPERMIMIC_JOINT_NAMES)
 ```
 
-`from_bundle(assets_dir, *, check_hash=True, providers=None, **kwargs)` 读取资源包中的 `config.json` 和
-`policy.onnx`。关节顺序与 `SUPERMIMIC_JOINT_NAMES` 不同、历史或未来帧数不是 10、或 ONNX 的 sha256 与配置不符时，
-抛出 `ValueError`。需要 `onnx` extra。
+`from_bundle(assets_dir, *, joint_names=None, check_hash=True, providers=None, **kwargs)`
+读取资源包中的 `config.json` 和 `policy.onnx`。传入 `joint_names` 且资源包的关节顺序与之不同（profile 传
+`SUPERMIMIC_JOINT_NAMES`）、历史或未来帧数不是 10、或 ONNX 的 sha256 与配置不符时，抛出 `ValueError`。
+需要 `onnx` extra。
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `forward_fn` | 必填 | `((930,), (680,)) -> (29,)`；可用 `load_onnx_runner(path)` 构建 |
+| `joint_names` | 必填 | policy 的关节顺序（29 个，hiRobot 名字，不带 `_joint` 后缀）。`from_bundle` 从资源包里读；profile 传 `SUPERMIMIC_JOINT_NAMES` |
 | `default_pos` | 必填 | `q0`，SDK 关节顺序 |
 | `action_scale` | 必填 | 每个关节一个 |
 | `kp`, `kd` | `None` | 随每个目标一起返回 |
@@ -889,16 +901,20 @@ from hiwbc.controllers.blinkmimic import BlinkMimicController, load_pt_runner
 
 ctrl = hiwbc.load("blinkmimic/unitree_g1", checkpoint="model_2700.pt")
 # 或手动构建：
-from hiwbc.controllers.blinkmimic import G1_ACTION_SCALE, G1_DEFAULT_POS, G1_EFFORT, G1_KD, G1_KP
+from hiwbc.configs.blinkmimic.unitree_g1 import (
+    BLINKMIMIC_JOINT_NAMES, G1_ACTION_SCALE, G1_DEFAULT_POS, G1_EFFORT, G1_KD, G1_KP,
+)
 
 fwd = load_pt_runner("model_2700.pt", default_pos=G1_DEFAULT_POS, action_scale=G1_ACTION_SCALE)
-ctrl = BlinkMimicController(forward_fn=fwd, default_pos=G1_DEFAULT_POS,
-                            action_scale=G1_ACTION_SCALE, kp=G1_KP, kd=G1_KD, effort=G1_EFFORT)
+ctrl = BlinkMimicController(forward_fn=fwd, joint_names=BLINKMIMIC_JOINT_NAMES,
+                            default_pos=G1_DEFAULT_POS, action_scale=G1_ACTION_SCALE,
+                            kp=G1_KP, kd=G1_KD, effort=G1_EFFORT)
 ```
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `forward_fn` | `None` | `forward_fn((obs_history (10, 99), goal (730,))) -> (29,)`；可用 `load_pt_runner`（XMimic 用 `load_npz_runner`）构建。单动作导出文件用 `None`，此时只播放它的行为。`forward_fn`、`motion_fn` 至少给一个 |
+| `forward_fn` | `None` | `forward_fn((obs_history (N, 99), goal (730,))) -> (N,)`；可用 `load_pt_runner`（XMimic 用 `load_npz_runner`）构建。单动作导出文件用 `None`，此时只播放它的行为。`forward_fn`、`motion_fn` 至少给一个 |
+| `joint_names` | 必填 | policy 的关节顺序（hiRobot 名字，不带 `_joint` 后缀）。profile 传 `BLINKMIMIC_JOINT_NAMES` |
 | `default_pos` | 必填 | `q0`，SDK 关节顺序 |
 | `action_scale` | 必填 | 每个关节一个，`0.25 * effort / kp` |
 | `kp`, `kd` | `None` | 随每个目标一起返回 |
@@ -961,7 +977,8 @@ profile 的 `xmimic` variant 在 [`BlinkMimicController`](#blinkmimic) 上运行
 
 ```python
 import hiwbc
-from hiwbc.controllers.blinkmimic import G1_ACTION_SCALE, G1_DEFAULT_POS, load_npz_runner, self_check
+from hiwbc.configs.blinkmimic.unitree_g1 import G1_ACTION_SCALE, G1_DEFAULT_POS
+from hiwbc.controllers.blinkmimic import load_npz_runner, self_check
 
 ctrl = hiwbc.load("blinkmimic/unitree_g1", variant="xmimic", checkpoint="ckpt_5800.npz")
 # 或只建 runner：
@@ -1034,10 +1051,12 @@ ctrl = SonicController.from_onnx(
 姿态，面向机器人当前朝向，使用 `joint` 模式且 `play=False`。
 
 `SonicRobotConfig(joint_names, default_pos, action_scale, kp, kd,
-lower_body_index, wrist_index=())` 保存所有与机器人相关的内容，按控制器的关节顺序。`kp` / `kd` 随每个目标一起
+lower_body_index, wrist_index=(), vr_3point_defaults=None)` 保存所有与机器人相关的内容，按控制器的关节顺序。`kp` / `kd` 随每个目标一起
 返回。`lower_body_index` 和 `wrist_index` 选出 teleop 和 SMPL 编码器项读取的关节；没有手腕的机器人把
 `wrist_index` 留空，此时用到手腕项的 checkpoint 会在构造时抛出 `ValueError`。观测中的关节项按配置决定大小，
-所以控制器中没有任何地方假定 29 个关节。
+所以控制器中没有任何地方假定 29 个关节。`vr_3point_defaults` 是 `(pos (3, 3), quat (3, 4))`，没给某个 VR 点时
+用它；没有它时 `ee_targets` 和 `cartesian_rest()` 报 `ValueError`。`SONIC_G1` 填的是部署里的 G1 值。
+`vr_3point(targets, *, default_pos, default_quat)` 生成 `teleop` 帧里的这两个数组。
 
 不做 EMA，也不裁剪。对 `SONIC_G1`，关节顺序是 IsaacLab 顺序 `G1_JOINT_NAMES`；它与 `G1_JOINT_NAMES_MUJOCO`
 中 G1 的硬件（MuJoCo）顺序不同，所以要在上游按名字重映射关节。`joint` 就是部署中的 `g1` 编码器模式（id 0），
@@ -1108,7 +1127,7 @@ lower_body_index, wrist_index=())` 保存所有与机器人相关的内容，按
 
 ### 行走 planner
 
-`hiwbc.controllers.sonic_planner.SonicPlanner(planner_fn, *, qpos_joint_index,
+`hiwbc.controllers.sonic.planner_sonic.SonicPlanner(planner_fn, *, qpos_joint_index,
 lower_body_index, default_height=0.78874, control_dt=0.02, look_ahead=2,
 seed=1234, background=False)` 移植了 NVIDIA C++ 部署中的 planner（规划器）路径（`localmotion_kplanner.hpp`）。
 `sonic/unitree_g1` profile 会构建它；只有用于其他机器人时才需要自己构建。
@@ -1166,7 +1185,8 @@ checkpoint。
 3. 实现 `forward`，调用注入的 `forward_fn`。不要在控制器内部加载 checkpoint。
 4. 如果控制器维护时钟或历史，重写 `reset()`（调用 `super().reset()`），并在 `step` 中 `super().step(...)` 之后
    推进时钟。
-5. 在 `hiwbc/controllers/` 中注册工厂函数，并在 `hiwbc/controllers/__init__.py` 中导入其模块：
+5. 放在 `hiwbc/controllers/<name>/controller_<name>.py`（`<name>` 是注册名；不写任何机器人的关节顺序和增益，
+   这些放 profile），在文件夹的 `__init__.py` 里导出公开名字，注册工厂函数，并在 `hiwbc/controllers/__init__.py` 中导入这个包：
 
    ```python
    @register_controller("my_tracker")

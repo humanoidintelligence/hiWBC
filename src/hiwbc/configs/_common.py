@@ -20,6 +20,16 @@ def checkpoint(directory: str | os.PathLike, *parts: str) -> Path:
     return path
 
 
+def files_info(directory: str | os.PathLike, *files: str) -> dict:
+    """A profile ``info`` that lists only the checkpoint files ``build`` opens.
+
+    For profiles whose joint names or limits are not known before loading;
+    :func:`hiwbc.profile_info` then reports ``missing_files`` and leaves the rest ``None``.
+    """
+    root = Path(directory).expanduser()
+    return {"files": [root / Path(f).expanduser() for f in files]}
+
+
 def strip_joint(names) -> tuple[str, ...]:
     """RoboJuDo / IsaacLab names (``left_hip_pitch_joint``) -> hiRobot names (``left_hip_pitch``)."""
     return tuple(n.removesuffix("_joint") for n in names)

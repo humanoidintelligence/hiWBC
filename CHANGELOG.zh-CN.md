@@ -4,6 +4,59 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.8] - 2026-12-13
+
+一条命令装好 profile 要的运行时和 checkpoint（`python -m hiwbc.setup`）；由 `docs/` 构建的文档站；新的包目录结构：
+每个控制器一个文件夹，和机器人绑定的都在 `hiwbc/configs/`。仍需要 hiRobot 0.0.15 或更高版本。
+
+### 变更
+
+- **不兼容**：包的目录结构。每个控制器一个文件夹，用注册名命名：`hiwbc/controllers/<name>/controller_<name>.py`，
+  里面不写任何机器人的数值；和机器人绑定的都在 `hiwbc/configs/`（profile，以及 `hiwbc/configs/robots/` 里的机器人
+  配置）。`from hiwbc import ...`、`hiwbc.load`、`hiwbc.robot_configs()`、所有 profile 名和 `make_robot` 的配置名不变。
+  搬了的模块路径：
+  - `hiwbc.controllers.unitree` → `hiwbc.controllers.unitree_loco`；同样，`smooth`、`amo`、`microduck`、`beni`、
+    `engineai`、`roboparty` → `*_loco`，`asap`、`twist`、`beyondmimic`、`protomotions`、`kungfubot` → `*_tracker`。
+    `echo`、`sonic`、`supermimic`、`blinkmimic` 不变。
+  - `hiwbc.controllers.sonic_planner` → `hiwbc.controllers.sonic.planner_sonic`。
+  - BlinkMimic 的 G1 数值（`G1_DEFAULT_POS`、`G1_ACTION_SCALE`、`G1_KP`、`G1_KD`、`G1_EFFORT`、`G1_ARMATURE`、
+    `NATURAL_FREQ`、`DAMPING_RATIO`、`BLINKMIMIC_JOINT_NAMES`）→ `hiwbc.configs.blinkmimic.unitree_g1`；
+    `SUPERMIMIC_JOINT_NAMES` → `hiwbc.configs.supermimic.unitree_g1`。两个控制器把关节顺序作必填参数 `joint_names`
+    传入；`obs_dim(n)` / `goal_dim(n)` / `frame_dim(n)` 取代固定的 `OBS_DIM` / `GOAL_DIM` / `FRAME_DIM` / `NUM_JOINTS`
+    常量。BlinkMimic 以前转手暴露的 `SUPERMIMIC_JOINT_NAMES` 也去掉了。
+  - SONIC 的 G1 VR 点：`VR_3POINT_DEFAULT_POS`、`VR_3POINT_DEFAULT_QUAT`、`VR_3POINT_BODIES`、`VR_3POINT_OFFSETS`
+    → `hiwbc.configs.sonic.unitree_g1` 里的 `G1_VR_3POINT_*`（`VR_3POINT_NAMES` 不动）。`SonicRobotConfig` 新增
+    `vr_3point_defaults`（`SONIC_G1` 里填好），`vr_3point()` 改为用关键字参数传 `default_pos` 和 `default_quat`。
+  - `BeyondMimicTrackerController` 用 `waist_axes` 传腰部关节链（默认 `()`，此时躯干姿态取基座姿态）；G1 profile 传
+    `hiwbc.configs.beyondmimic_tracker.unitree_g1` 里的 `G1_WAIST_AXES`。
+  - Beni 的 `ACTION_SCALE`、`WHEELS`、`BODY_POSE_RANGE`、`BODY_POSE_DEFAULT` 和每拍变化量（`VX_STEP`、`WZ_STEP`）
+    → `hiwbc.configs.beni_loco.mondo_beni`；`BeniLocoController` 把它们和 `joint_names`、`obs_joint_names` 作为必填
+    参数，原来的 `OBS_OF_ACTION` 由两份关节名推出（已删除）。
+  - 去掉了 `hiwbc.examples` 和 `hiwbc.hirobot_configs`：`robot_configs()` 在 `hiwbc.configs`（`hiwbc` 照旧导出）。
+    `hirobot.configs` entry point 改成 `hiwbc.configs`；editable 安装要重新 `pip install -e .` 才生效。
+
+- `profile_info()` 现在对除 `echo/default` 外的每个自带 profile 都给出 `missing_files`。以前 G1 的各 tracker、
+  `smooth_loco`、`amo_loco`、`supermimic` 和 `blinkmimic` 返回 `None`。它列出 `load()` 要打开但磁盘上没有的
+  checkpoint 文件。
+- RoboParty 的 policy：`python -m hiwbc.setup roboparty_loco/rpo`（或 `roboparty_loco/rp1`）从 `roboparty_inference`
+  下载到 `~/.cache/hiwbc/roboparty`。0.0.7 的说明写的是 hiWBC 不下载它们。它们仍是 GPL-3.0，hiWBC 仍不打包、
+  也不重新托管。
+
+### 新增
+
+- `python -m hiwbc.setup TARGET`：检查并补齐一个 profile（`sonic/unitree_g1`）或一份自带机器人配置（`g1_sonic`）
+  需要的东西。它安装 Python 运行时（onnxruntime、torch、mujoco），从各上游自己的 URL 下载 checkpoint（钉版本、
+  校验 sha256）。没有直接下载地址的文件（SuperMimic 在 Google Drive 上的导出、要自己训练的 BlinkMimic）给出获取
+  说明。机器人的 MJCF 交给 `hirobot assets fetch`，SDK 和系统权限交给 `hirobot setup`。安装前先询问（`--yes` 不问）；
+  `--check` 和 `--dry-run` 不做改动；`--all` 覆盖所有 profile 和 variant；`--json` 输出和 `hirobot setup` 同一格式的
+  报告。退出码：0 就绪，1 有缺失，2 参数错误。
+- `hiwbc.runtime.read_onnx_metadata(path)`：ONNX 文件的自定义 metadata 和输入、输出形状（需要 `onnx` extra）。
+- 由 `docs/` 构建的文档站（Jekyll、Just the Docs），有中英文页面；`docs` workflow 构建它、检查所有站内链接并发布到
+  GitHub Pages（仓库开启 Pages 时）。
+- 源码树和 sdist（不进 wheel）里的 `examples/`：用桩前向步进控制器、SONIC 在仿真 G1 上行走、走任一随包配置的
+  脚本、远程推理配置和 BlinkMimic 配置。指南引用这些文件。
+- 架构图按控制器文件夹和 G1 之外的机器人更新。
+
 ## [0.0.7] - 2026-12-12
 
 新增三类机器人：Mondo Robotics 的 Beni、众擎的 PM01 和 T800、RoboParty 的 Roboto Origin（RPO）和 RP1，每类都有
@@ -189,6 +242,7 @@
 - 这个版本只在仿真里跑过。沿用 RoboJuDo 的控制器在 MuJoCo 里和 RoboJuDo 逐 tick 一致（这些 policy
   以前经 RoboJuDo 在真机上跑过）；`sonic` 和 NVIDIA 的 C++ 部署一致，`supermimic` 和 supermimic_deploy 一致。
 
+[0.0.8]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5

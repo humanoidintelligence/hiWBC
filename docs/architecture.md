@@ -51,29 +51,21 @@ hiWBC/
 │   ├── remote.py            # remote model forward: RemoteFn, make_remote, wire format
 │   ├── serve.py             # python -m hiwbc.serve: the forward service
 │   ├── math_utils.py        # quaternion / projected-gravity helpers (pure numpy)
-│   ├── configs/             # one profile per <controller>/<robot>: trained values + checkpoint loading
-│   │   └── sonic/unitree_g1.py  # e.g. SONIC_G1 (joint order / gains / action scale) + obs layouts
 │   ├── references/          # ClipPlayer: MotionClip -> per-tick reference (resample, heading, windows)
-│   └── controllers/         # flat: one controller per file
-│       ├── echo.py          # dependency-free stub: holds the default pose
-│       ├── engineai.py      # engineai_loco: EngineAI PM01 / T800 (1128-D AMP walk, 15-frame history)
-│       ├── unitree.py       # unitree_loco: velocity-command locomotion
-│       ├── smooth.py        # smooth_loco: velocity-command locomotion with history
-│       ├── amo.py           # amo_loco: velocity + height / torso commands (AMO)
-│       ├── microduck.py     # microduck_loco: Pollen's Microduck (61-D obs.rs layout)
-│       ├── beni.py          # beni_loco: Mondo's Beni (40-D Open-Beni layout, GRU)
-│       ├── roboparty.py     # roboparty_loco: RoboParty RPO / RP1 (robolab obs, stacked)
-│       ├── asap.py          # asap_tracker: phase-driven motion tracking
-│       ├── _tracker.py      # shared base of the four trackers below
-│       ├── twist.py         # twist_tracker
-│       ├── beyondmimic.py   # beyondmimic_tracker
-│       ├── protomotions.py  # protomotions_tracker
-│       ├── kungfubot.py     # kungfubot_tracker
-│       ├── supermimic.py    # supermimic: SuperMimic tracker (unofficial reproduction)
-│       ├── blinkmimic.py    # blinkmimic: BlinkMimic / XMimic tracker
-│       ├── sonic.py         # sonic: SONIC encoder → motion token → decoder (robot-agnostic)
-│       └── sonic_planner.py # SONIC's locomotion planner: velocity command -> reference motion
+│   ├── controllers/         # robot-agnostic code, one folder per controller (its registered name)
+│   │   ├── _tracker.py      # shared base of the four *_tracker controllers
+│   │   ├── echo/            # dependency-free stub: holds the default pose
+│   │   ├── unitree_loco/    # controller_unitree_loco.py: velocity-command locomotion
+│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/
+│   │   ├── asap_tracker/  twist_tracker/  beyondmimic_tracker/  protomotions_tracker/  kungfubot_tracker/
+│   │   ├── supermimic/  blinkmimic/  manager_policy/   # manager_policy: experimental, undocumented
+│   │   └── sonic/           # controller_sonic.py (encoder → token → decoder) + planner_sonic.py
+│   └── configs/             # everything bound to a robot, shipped with the package
+│       ├── <controller>/<robot>.py  # profiles: trained values + checkpoint loading (hiwbc.load)
+│       │                    #   e.g. sonic/unitree_g1.py: SONIC_G1 (joint order / gains / action scale)
+│       └── robots/*.yaml    # hiRobot configs with a wbc layer (hiwbc.robot_configs(), make_robot("g1_sonic"))
 ├── tests/                   # pytest suite; policies are stubbed, no GPU or weights needed
+├── examples/                # programs and robot configs to copy from (not in the installed package)
 ├── docs/
 │   ├── supported_controllers.md  # each controller: policy, observation, reference
 │   ├── architecture.md      # the stack, core concepts and this tree

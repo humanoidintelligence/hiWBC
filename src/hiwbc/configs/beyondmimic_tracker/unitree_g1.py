@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from ...controllers.beyondmimic import BeyondMimicTrackerController
+from ...controllers.beyondmimic_tracker import BeyondMimicTrackerController
 from ...registry import register_profile
 from ...runtime import load_onnx_runner
-from .._common import ROBOJUDO_MODELS, checkpoint, strip_joint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info, strip_joint
 
 VARIANTS = {
     "dance_wose": {"file": "beyondmimic/Dance_wose.onnx", "without_state_estimator": True,
@@ -44,6 +44,10 @@ _G1_29 = {
     "right_shoulder_roll", "right_shoulder_yaw", "right_elbow", "right_wrist_roll",
     "right_wrist_pitch", "right_wrist_yaw",
 }  # fmt: skip
+
+#: (joint_name, body axis) of the G1 waist joints: the policy's base quaternion is
+#: reconstructed by undoing these joints' contribution.
+G1_WAIST_AXES = (("waist_yaw", 2), ("waist_roll", 0), ("waist_pitch", 1))
 
 
 def read_metadata(path) -> dict:
@@ -92,6 +96,7 @@ def build(v: dict, options: dict) -> BeyondMimicTrackerController:
         without_state_estimator=v["without_state_estimator"],
         motion_fn=motion_runner(path, options["providers"]), motion_name=v["motion"],
         motion_frames=v["frames"], anchor_body_index=t["anchor_body_index"],
+        waist_axes=G1_WAIST_AXES,
     )
     ctrl.reset()
     return ctrl
@@ -103,4 +108,5 @@ register_profile(
     variants=VARIANTS,
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "providers": None},
     description="BeyondMimic whole-body trackers on the G1 (29 joints)",
+    info=lambda v, o: files_info(o["checkpoint_dir"], v["file"]),
 )

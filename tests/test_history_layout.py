@@ -15,12 +15,12 @@ Layouts (RoboJuDo source):
 import numpy as np
 
 from hiwbc import ControllerState, Reference, ReferenceKind
-from hiwbc.controllers.asap import AsapTrackerController
-from hiwbc.controllers.kungfubot import KungfuBotTrackerController
-from hiwbc.controllers.protomotions import ProtoMotionsTrackerController
-from hiwbc.controllers.smooth import SmoothLocoController
-from hiwbc.controllers.twist import TwistTrackerController
-from hiwbc.controllers.unitree import UnitreeLocoController
+from hiwbc.controllers.asap_tracker import AsapTrackerController
+from hiwbc.controllers.kungfubot_tracker import KungfuBotTrackerController
+from hiwbc.controllers.protomotions_tracker import ProtoMotionsTrackerController
+from hiwbc.controllers.smooth_loco import SmoothLocoController
+from hiwbc.controllers.twist_tracker import TwistTrackerController
+from hiwbc.controllers.unitree_loco import UnitreeLocoController
 
 N = 4
 

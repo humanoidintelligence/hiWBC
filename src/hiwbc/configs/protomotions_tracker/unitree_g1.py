@@ -10,10 +10,10 @@ carry 29-DoF joint angles; the policy drives 21.
 from __future__ import annotations
 
 from ...controllers._bodyfk import load_kinematics
-from ...controllers.protomotions import ProtoMotionsTrackerController
+from ...controllers.protomotions_tracker import ProtoMotionsTrackerController
 from ...registry import register_profile
 from ...runtime import load_torchscript_runner
-from .._common import ROBOJUDO_MODELS, checkpoint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info
 from ..kungfubot_tracker.unitree_g1 import G1_MJCF
 
 JOINT_NAMES = (
@@ -73,4 +73,5 @@ register_profile(
     variants={"default": DEFAULT},
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "device": "cpu", "mjcf": G1_MJCF},
     description="Human2Humanoid student tracker on the G1 (21 joints)",
+    info=lambda v, o: files_info(o["checkpoint_dir"], v["checkpoint"]),
 )

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers
-from hiwbc.controllers.asap import AsapObsScales, AsapTrackerController
+from hiwbc.controllers.asap_tracker import AsapObsScales, AsapTrackerController
 from hiwbc.math_utils import quat_rotate_inverse
 
 

@@ -13,9 +13,12 @@
 | `amo_loco` | [AMO](https://github.com/OpenTeleVision/AMO) | `amo/amo_jit.pt` + `adapter_jit.pt` + `adapter_norm_stats.pt` | 驱动 15 个，观测 23 个 |
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck)（Pollen Robotics，不是 G1） | [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) 的 `velstand.onnx` | 小鸭 15 个中的 14 个 |
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni)（Mondo Robotics 的 Beni，不是 G1；只用于仿真） | Open-Beni `assets/models/` 的 `policy.onnx` | Beni 8 个中的 7 个 |
-| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin 和 RP1（不是 G1） | [roboparty_inference](https://github.com/Roboparty/roboparty_inference) 的 `policy.onnx`（GPL-3.0，需自行下载） | 全部 23 个（RPO）/ 28 个（RP1） |
+| `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin 和 RP1（不是 G1） | [roboparty_inference](https://github.com/Roboparty/roboparty_inference) 的 `policy.onnx`（GPL-3.0；`python -m hiwbc.setup` 从上游下载） | 全部 23 个（RPO）/ 28 个（RP1） |
 
 除 `beni_loco`（100 Hz）外都以 50 Hz 运行。下文的关节名省略了 `_joint` 后缀。
+
+在 MuJoCo 里按速度指令走一个随包的机器人配置：运行
+[`examples/sim_walk.py`](../../examples/sim_walk.py)（`--list` 列出各配置和它要的东西）。
 
 ## 关节顺序
 
@@ -91,7 +94,7 @@ target = ctrl.step(state, ref)   # state：12 个腿部关节，见快速开始
 unitree_rl_lab 的 policy 按 IsaacLab 顺序驱动全部 29 个关节，没有步态时钟，并接收 5 个控制周期的历史。
 
 ```python
-from hiwbc.controllers.unitree import ObsScales
+from hiwbc.controllers.unitree_loco import ObsScales
 
 G1_29_DEFAULT = [  # IsaacLab 顺序
     -0.1, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.3, 0.3, 0.3, -0.2, -0.2,
@@ -118,7 +121,7 @@ ctrl = make_controller(
 ## `smooth_loco`
 
 ```python
-from hiwbc.controllers.smooth import SmoothObsScales
+from hiwbc.controllers.smooth_loco import SmoothObsScales
 
 SMOOTH_DEFAULT = [-0.4, 0.0, 0.0, 0.8, -0.35, 0.0] * 2 + [0.0] * 9   # 21 自由度顺序
 
@@ -159,7 +162,7 @@ AMO 用速度命令控制下半身，用高度和躯干姿态控制上半身。�
 
 ```python
 from hiwbc import make_controller
-from hiwbc.controllers.amo import load_amo_runners
+from hiwbc.controllers.amo_loco import load_amo_runners
 
 AMO_OBS_DEFAULT = (
     [-0.1, 0.0, 0.0, 0.3, -0.2, 0.0] * 2         # 腿部
@@ -420,9 +423,10 @@ hiWBC 暂不支持。
 [RoboParty](https://github.com/Roboparty) 的人形机器人：Roboto Origin（RPO，23 个关节）和 RP1（28 个关节）。
 profile 运行 RoboParty 部署程序自带的行走 ONNX policy。
 
-**这些 policy 是 GPL-3.0，hiWBC 不包含也不下载它们。** 请自己从
-[Roboparty/roboparty_inference](https://github.com/Roboparty/roboparty_inference) 下载（`robots/<robot>/models/`；
-hiWBC 对照的是提交 `49c7872`），放到 `~/.cache/hiwbc/roboparty/<robot>/`，或者设置 `HIWBC_ROBOPARTY_MODELS`：
+**这些 policy 是 GPL-3.0，hiWBC 不打包也不重新托管它们。** `python -m hiwbc.setup roboparty_loco/rpo`
+（或 `roboparty_loco/rp1`）从 [Roboparty/roboparty_inference](https://github.com/Roboparty/roboparty_inference)
+的提交 `49c7872` 下载（`robots/<robot>/models/`，校验 sha256）。手动放置时，放到 `~/.cache/hiwbc/roboparty/<robot>/`，
+或者设置 `HIWBC_ROBOPARTY_MODELS`：
 
 ```text
 ~/.cache/hiwbc/roboparty/rpo/policy.onnx        rpo/policy_amp.onnx

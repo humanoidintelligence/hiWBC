@@ -23,7 +23,7 @@ jobs:
           python-version: "3.12"
       - run: pip install "ruff>=0.4"
       # Rules are in pyproject.toml ([tool.ruff]).
-      - run: ruff check src tests
+      - run: ruff check src tests examples
 
   test:
     name: test (py${{ matrix.python }}, hiRobot ${{ matrix.hirobot }})

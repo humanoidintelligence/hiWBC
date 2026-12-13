@@ -20,7 +20,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...controllers.microduck import MicroduckLocoController
+from ...controllers.microduck_loco import MicroduckLocoController
 from ...registry import register_profile
 from ...runtime import load_onnx_runner
 from .._common import checkpoint

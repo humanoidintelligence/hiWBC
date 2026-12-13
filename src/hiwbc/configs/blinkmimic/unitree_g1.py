@@ -2,8 +2,8 @@
 
 Neither project releases weights; train your own. Checkpoints trained on LAFAN1
 are CC BY-NC-ND (non-commercial use only). Default pose, action scale, gains and
-effort limits are BlinkMimic's G1 actuator model (``G1_*`` in
-:mod:`hiwbc.controllers.blinkmimic`). See docs/guides/motion_tracking.md.
+effort limits are BlinkMimic's G1 actuator model (``G1_*`` below, from BlinkMimic's
+``g1_constants.py`` and BeyondMimic's actuator model). See docs/guides/motion_tracking.md.
 
 Variants:
 
@@ -25,13 +25,7 @@ from __future__ import annotations
 import numpy as np
 
 from ...controllers.blinkmimic import (
-    BLINKMIMIC_JOINT_NAMES,
     FUTURE_FRAMES,
-    G1_ACTION_SCALE,
-    G1_DEFAULT_POS,
-    G1_EFFORT,
-    G1_KD,
-    G1_KP,
     HISTORY_LEN,
     BlinkMimicController,
     load_npz_runner,
@@ -39,7 +33,50 @@ from ...controllers.blinkmimic import (
     load_pt_runner,
 )
 from ...registry import register_profile
-from .._common import checkpoint
+from .._common import checkpoint, files_info
+from ..supermimic.unitree_g1 import SUPERMIMIC_JOINT_NAMES
+
+#: Joint order of the G1 policy (Unitree SDK / MuJoCo order, the LAFAN1 retarget CSVs).
+BLINKMIMIC_JOINT_NAMES = SUPERMIMIC_JOINT_NAMES
+
+# ----- G1 actuator model (BlinkMimic g1_constants.py, BeyondMimic's actuator model) -----
+_ARM_5020 = 0.003609725
+_ARM_7520_14 = 0.010177520
+_ARM_7520_22 = 0.025101925
+_ARM_4010 = 0.00425
+#: 10 Hz natural frequency, with upstream's truncated pi (the gains in its MJCF use it).
+NATURAL_FREQ = 10 * 2.0 * 3.1415926535
+DAMPING_RATIO = 2.0
+_MOTORS = {  # joint (no side) -> (effort limit N·m, armature kg·m²)
+    "hip_pitch": (88.0, _ARM_7520_14), "hip_roll": (139.0, _ARM_7520_22),
+    "hip_yaw": (88.0, _ARM_7520_14), "knee": (139.0, _ARM_7520_22),
+    "ankle_pitch": (50.0, 2 * _ARM_5020), "ankle_roll": (50.0, 2 * _ARM_5020),
+    "waist_yaw": (88.0, _ARM_7520_14), "waist_roll": (50.0, 2 * _ARM_5020),
+    "waist_pitch": (50.0, 2 * _ARM_5020),
+    "shoulder_pitch": (25.0, _ARM_5020), "shoulder_roll": (25.0, _ARM_5020),
+    "shoulder_yaw": (25.0, _ARM_5020), "elbow": (25.0, _ARM_5020),
+    "wrist_roll": (25.0, _ARM_5020), "wrist_pitch": (5.0, _ARM_4010),
+    "wrist_yaw": (5.0, _ARM_4010),
+}
+_DEFAULT_POS = {"hip_pitch": -0.312, "knee": 0.669, "ankle_pitch": -0.363, "elbow": 0.6,
+                "left_shoulder_roll": 0.2, "left_shoulder_pitch": 0.2,
+                "right_shoulder_roll": -0.2, "right_shoulder_pitch": 0.2}
+
+
+def _motor(name: str) -> tuple[float, float]:
+    return _MOTORS[name.removeprefix("left_").removeprefix("right_")]
+
+
+#: Per joint, in :data:`BLINKMIMIC_JOINT_NAMES` order (float64).
+G1_EFFORT = np.array([_motor(n)[0] for n in BLINKMIMIC_JOINT_NAMES])
+G1_ARMATURE = np.array([_motor(n)[1] for n in BLINKMIMIC_JOINT_NAMES])
+G1_KP = G1_ARMATURE * NATURAL_FREQ ** 2
+G1_KD = 2.0 * DAMPING_RATIO * G1_ARMATURE * NATURAL_FREQ
+G1_ACTION_SCALE = 0.25 * G1_EFFORT / G1_KP
+G1_DEFAULT_POS = np.array([
+    _DEFAULT_POS.get(n, _DEFAULT_POS.get(n.removeprefix("left_").removeprefix("right_"), 0.0))
+    for n in BLINKMIMIC_JOINT_NAMES])
+
 
 VARIANTS = {
     "default": {"format": "pt", "checkpoint": "~/.cache/hiwbc/blinkmimic/policy.pt"},
@@ -76,7 +113,7 @@ def check_onnx_metadata(meta: dict, source: str) -> None:
 
 def build(v: dict, options: dict) -> BlinkMimicController:
     path = checkpoint(options["checkpoint"] or v["checkpoint"])
-    gains = {"default_pos": G1_DEFAULT_POS, "action_scale": G1_ACTION_SCALE, "kp": G1_KP,
+    gains = {"joint_names": BLINKMIMIC_JOINT_NAMES, "default_pos": G1_DEFAULT_POS, "action_scale": G1_ACTION_SCALE, "kp": G1_KP,
              "kd": G1_KD, "effort": G1_EFFORT, "bound_torque": options["bound_torque"]}
     if v["format"] == "onnx":
         motion_fn, meta = load_onnx_motion(path, providers=options["providers"])
@@ -105,4 +142,5 @@ register_profile(
     default_options={"checkpoint": None, "precision": "bf16", "bound_torque": True,
                      "providers": None},
     description="BlinkMimic / XMimic tracker on the 29-DoF G1 (train your own checkpoint)",
+    info=lambda v, o: files_info("", o["checkpoint"] or v["checkpoint"]),
 )

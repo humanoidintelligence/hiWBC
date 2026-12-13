@@ -5,6 +5,85 @@ User-facing changes in each hiWBC release, newest first. The format follows
 release may change the API incompatibly; such changes are listed under
 "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.8] - 2026-12-13
+
+One command to get a profile's runtime and checkpoints (`python -m hiwbc.setup`),
+a docs site built from `docs/`, and a new package layout: one folder per
+controller, everything bound to a robot under `hiwbc/configs/`. Still needs
+hiRobot 0.0.15 or later.
+
+### Changed
+
+- **breaking**: the package layout. Each controller is a folder named as it is
+  registered, `hiwbc/controllers/<name>/controller_<name>.py`, with no robot's
+  values in it; everything bound to a robot is in `hiwbc/configs/` (the profiles,
+  and the robot configs in `hiwbc/configs/robots/`). `from hiwbc import ...`,
+  `hiwbc.load`, `hiwbc.robot_configs()`, every profile name and every
+  `make_robot` config name are unchanged. Module paths that moved:
+  - `hiwbc.controllers.unitree` → `hiwbc.controllers.unitree_loco`; likewise
+    `smooth`, `amo`, `microduck`, `beni`, `engineai`, `roboparty` → `*_loco`,
+    `asap`, `twist`, `beyondmimic`, `protomotions`, `kungfubot` → `*_tracker`.
+    `echo`, `sonic`, `supermimic`, `blinkmimic`
+    keep their names.
+  - `hiwbc.controllers.sonic_planner` → `hiwbc.controllers.sonic.planner_sonic`.
+  - BlinkMimic's G1 values (`G1_DEFAULT_POS`, `G1_ACTION_SCALE`, `G1_KP`,
+    `G1_KD`, `G1_EFFORT`, `G1_ARMATURE`, `NATURAL_FREQ`, `DAMPING_RATIO`,
+    `BLINKMIMIC_JOINT_NAMES`) → `hiwbc.configs.blinkmimic.unitree_g1`;
+    `SUPERMIMIC_JOINT_NAMES` → `hiwbc.configs.supermimic.unitree_g1`. The two
+    controllers take the joint order as a required `joint_names` argument;
+    `obs_dim(n)` / `goal_dim(n)` / `frame_dim(n)` replace the fixed `OBS_DIM` /
+    `GOAL_DIM` / `FRAME_DIM` / `NUM_JOINTS` constants. BlinkMimic's
+    re-export of `SUPERMIMIC_JOINT_NAMES` is gone.
+  - SONIC's G1 VR points: `VR_3POINT_DEFAULT_POS`, `VR_3POINT_DEFAULT_QUAT`,
+    `VR_3POINT_BODIES`, `VR_3POINT_OFFSETS` → `G1_VR_3POINT_*` in
+    `hiwbc.configs.sonic.unitree_g1` (`VR_3POINT_NAMES` stays). `SonicRobotConfig`
+    gains `vr_3point_defaults` (set in `SONIC_G1`), and `vr_3point()` takes
+    `default_pos` and `default_quat` as keyword arguments.
+  - `BeyondMimicTrackerController` takes the waist chain as `waist_axes`
+    (default `()`, base orientation used as the torso's); the G1 profile passes
+    `G1_WAIST_AXES` from `hiwbc.configs.beyondmimic_tracker.unitree_g1`.
+  - Beni's `ACTION_SCALE`, `WHEELS`, `BODY_POSE_RANGE`, `BODY_POSE_DEFAULT` and
+    the ramp steps (`VX_STEP`, `WZ_STEP`) → `hiwbc.configs.beni_loco.mondo_beni`;
+    `BeniLocoController` takes them as required arguments, plus `joint_names` and
+    `obs_joint_names`, from which it derives what `OBS_OF_ACTION` was (removed).
+  - `hiwbc.examples` and `hiwbc.hirobot_configs` are gone: `robot_configs()` is
+    in `hiwbc.configs` (still exported from `hiwbc`). The `hirobot.configs`
+    entry point is now `hiwbc.configs`; an editable install needs
+    `pip install -e .` again to pick it up.
+- `profile_info()` now fills `missing_files` for every shipped profile except
+  `echo/default`. Before, the G1 trackers, `smooth_loco`, `amo_loco`,
+  `supermimic` and `blinkmimic` returned `None`. It lists the checkpoint files
+  `load()` would open that are not on disk.
+- RoboParty's policies: `python -m hiwbc.setup roboparty_loco/rpo` (or
+  `roboparty_loco/rp1`) downloads them from `roboparty_inference` into
+  `~/.cache/hiwbc/roboparty`. The 0.0.7 notes said hiWBC does not download them.
+  They are still GPL-3.0 and still not shipped or re-hosted by hiWBC.
+
+### Added
+
+- `python -m hiwbc.setup TARGET`: checks and fills in what a profile
+  (`sonic/unitree_g1`) or a shipped robot config (`g1_sonic`) needs. It installs
+  the Python runtime (onnxruntime, torch, mujoco) and downloads checkpoints from
+  each upstream's own URL, pinned and sha256-checked. Files with no direct
+  download (SuperMimic's Google Drive export, BlinkMimic, which you train
+  yourself) get instructions instead. The robot's MJCF is left to
+  `hirobot assets fetch`, and SDKs and permissions to `hirobot setup`. It asks
+  before installing (`--yes` skips); `--check` and `--dry-run` change nothing;
+  `--all` covers every profile and variant; `--json` prints a report in the
+  same schema as `hirobot setup`. Exit status 0 ready, 1 missing, 2 bad
+  arguments.
+- `hiwbc.runtime.read_onnx_metadata(path)`: an ONNX file's custom metadata and
+  its input and output shapes (needs the `onnx` extra).
+- A docs site built from `docs/` (Jekyll, Just the Docs) with English and
+  Chinese pages; the `docs` workflow builds it, checks every internal link and,
+  when the repository turns Pages on, publishes it to GitHub Pages.
+- `examples/` in the source tree and the sdist (not the wheel): a controller
+  stepped with a stub forward, SONIC walking the simulated G1, a script that
+  walks any shipped config, a remote-inference config and a BlinkMimic config.
+  The guides point to these files.
+- Architecture diagram updated for the controller folders and the robots other
+  than G1.
+
 ## [0.0.7] - 2026-12-12
 
 Three more robot families: Mondo Robotics' Beni, EngineAI's PM01 and T800, and
@@ -261,6 +340,7 @@ First public release. Needs hiRobot 0.0.3 or later.
   robot earlier through RoboJuDo); `sonic` matches NVIDIA's C++ deployment and
   `supermimic` matches supermimic_deploy.
 
+[0.0.8]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.4...v0.0.5

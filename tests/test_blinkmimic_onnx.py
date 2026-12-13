@@ -13,20 +13,17 @@ import pytest
 
 import hiwbc
 from hiwbc import ControllerState, Reference, ReferenceKind
-from hiwbc.controllers.blinkmimic import (
+from hiwbc.configs.blinkmimic.unitree_g1 import (
     BLINKMIMIC_JOINT_NAMES,
     G1_ACTION_SCALE,
     G1_DEFAULT_POS,
     G1_KD,
     G1_KP,
-    NUM_JOINTS,
-    OBS_DIM,
-    BlinkMimicController,
-    load_onnx_motion,
-    mat_to_6d,
 )
+from hiwbc.controllers.blinkmimic import BlinkMimicController, load_onnx_motion, mat_to_6d, obs_dim
 
-N = NUM_JOINTS
+N = len(BLINKMIMIC_JOINT_NAMES)
+OBS_DIM = obs_dim(N)
 FRAMES = 6
 Q6 = slice(3 * N + 6, 3 * N + 12)       # the 6D term
 APREV = slice(2 * N + 6, 3 * N + 6)     # previous action
@@ -321,11 +318,12 @@ def test_failed_tick_does_not_advance_and_restart_resets(export):
 
 def test_motion_fn_needs_its_metadata():
     with pytest.raises(ValueError, match="needs"):
-        BlinkMimicController(default_pos=G1_DEFAULT_POS, action_scale=G1_ACTION_SCALE,
-                             bound_torque=False, motion_fn=lambda o, t: {})
+        BlinkMimicController(joint_names=BLINKMIMIC_JOINT_NAMES, default_pos=G1_DEFAULT_POS,
+                             action_scale=G1_ACTION_SCALE, bound_torque=False,
+                             motion_fn=lambda o, t: {})
     with pytest.raises(ValueError, match="forward_fn"):
-        BlinkMimicController(default_pos=G1_DEFAULT_POS, action_scale=G1_ACTION_SCALE,
-                             bound_torque=False)
+        BlinkMimicController(joint_names=BLINKMIMIC_JOINT_NAMES, default_pos=G1_DEFAULT_POS,
+                             action_scale=G1_ACTION_SCALE, bound_torque=False)
 
 
 # ----- the real export, when present on this machine -----------------------------------

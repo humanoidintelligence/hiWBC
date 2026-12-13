@@ -1,0 +1,13 @@
+# Your BlinkMimic checkpoint tracking hiRobot MotionClips on the free-standing MuJoCo G1.
+# Needs hiRobot's `sim` extra, hiWBC's `torch` extra (torch only reads the .pt; the
+# network runs in numpy) and a policy you trained with BlinkMimic.
+# Send it MOTION_CLIP actions: docs/guides/motion_tracking.md (BlinkMimic).
+#
+# As with every tracker, the clip's first frame should be near the robot's start
+# pose (hiRobot's standing G1).
+defaults: [robots/unitree_g1_mujoco_standing]
+
+layers:
+  - type: wbc
+    profile: blinkmimic/unitree_g1
+    checkpoint: ~/.cache/hiwbc/blinkmimic/policy.pt   # the policy you trained (this is the default)

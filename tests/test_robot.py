@@ -219,7 +219,7 @@ def test_robot_configs_are_found_by_name_through_the_entry_point():
 
     if not hasattr(config, "plugin_roots"):
         pytest.skip("this hiRobot has no hirobot.configs entry points")
-    if not any(p.name == "hirobot_configs" for p in config.plugin_roots()):
+    if not any(p == hiwbc.robot_configs()["g1_sonic"].parent.parent for p in config.plugin_roots()):
         pytest.skip("hiwbc is not installed with its entry points")
     for name, path in hiwbc.robot_configs().items():
         assert config.resolve(name) == path

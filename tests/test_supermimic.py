@@ -4,20 +4,18 @@ import numpy as np
 import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers
-from hiwbc.controllers.supermimic import (
-    GOAL_DIM,
-    NUM_JOINTS,
-    SuperMimicController,
-    goal_features,
-)
+from hiwbc.configs.supermimic.unitree_g1 import SUPERMIMIC_JOINT_NAMES
+from hiwbc.controllers.supermimic import SuperMimicController, goal_dim, goal_features
 
-N = NUM_JOINTS
+N = len(SUPERMIMIC_JOINT_NAMES)
+GOAL_DIM = goal_dim(N)
 
 
 def _ctl(fn, **kw):
     kw.setdefault("bound_torque", False)
     return SuperMimicController(
         forward_fn=fn,
+        joint_names=SUPERMIMIC_JOINT_NAMES,
         default_pos=np.linspace(-0.3, 0.3, N),
         action_scale=np.full(N, 0.5),
         kp=np.full(N, 40.0),

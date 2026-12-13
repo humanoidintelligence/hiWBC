@@ -187,7 +187,7 @@ ref = Reference(ReferenceKind.VELOCITY, value=np.array([0.5, 0.0, 0.0]))   # [vx
 target = ctrl.step(state, ref)
 ```
 
-`[0, 0, 0]` 表示站住（planner 的 idle 模式）。`hiwbc.controllers.sonic_planner` 遵循部署代码的 planner
+`[0, 0, 0]` 表示站住（planner 的 idle 模式）。`hiwbc.controllers.sonic.planner_sonic` 遵循部署代码的 planner
 流程：
 
 - `[vx, vy, wz]` 按手柄的方式变成 planner 命令：`wz` 转动命令朝向，最多领先机器人实际朝向 90°；速度

@@ -13,7 +13,25 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
-__all__ = ["load_onnx_runner", "load_torchscript_runner"]
+__all__ = ["load_onnx_runner", "load_torchscript_runner", "read_onnx_metadata"]
+
+
+def read_onnx_metadata(path: str) -> tuple[dict[str, str], dict[str, list], dict[str, list]]:
+    """An ONNX file's custom metadata and its input and output shapes.
+
+    Returns ``(metadata, inputs, outputs)``: the ``metadata_props`` key -> value
+    strings (what mjlab's exporter writes), and name -> shape for each model input
+    and output (a dynamic dimension is ``None``). Requires ``onnxruntime``.
+    """
+    import onnxruntime as ort
+
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+
+    def shapes(nodes):
+        return {n.name: [d if isinstance(d, int) and d > 0 else None for d in n.shape] for n in nodes}
+
+    meta = dict(session.get_modelmeta().custom_metadata_map)
+    return meta, shapes(session.get_inputs()), shapes(session.get_outputs())
 
 
 def load_onnx_runner(

@@ -14,8 +14,8 @@ import pytest
 
 import hiwbc
 from hiwbc import BehaviorSpec, ControllerState, Reference, ReferenceKind, ReferenceSource
-from hiwbc.controllers.asap import AsapTrackerController
-from hiwbc.controllers.unitree import UnitreeLocoController
+from hiwbc.controllers.asap_tracker import AsapTrackerController
+from hiwbc.controllers.unitree_loco import UnitreeLocoController
 
 
 def _state(n, yaw=0.0):
@@ -23,6 +23,8 @@ def _state(n, yaw=0.0):
         dof_pos=np.zeros(n, np.float32), dof_vel=np.zeros(n, np.float32),
         base_quat=np.array([0, 0, np.sin(yaw / 2), np.cos(yaw / 2)], np.float32),
         base_ang_vel=np.zeros(3, np.float32),
+        # hiRobot's sim drivers report it; manager_policy's velocity task observes it.
+        base_lin_vel=np.zeros(3, np.float32),
     )
 
 

@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 
 from hiwbc import ControllerState, ReferenceKind
-from hiwbc.controllers.supermimic import SUPERMIMIC_JOINT_NAMES, SuperMimicController, goal_features
-from hiwbc.controllers.twist import TwistTrackerController
+from hiwbc.configs.supermimic.unitree_g1 import SUPERMIMIC_JOINT_NAMES
+from hiwbc.controllers.supermimic import SuperMimicController, goal_features
+from hiwbc.controllers.twist_tracker import TwistTrackerController
 from hiwbc.references import ClipPlayer
 
 
@@ -130,7 +131,7 @@ def _twist():
 
 
 def test_base_controller_rejects_unsupported_space():
-    from hiwbc.controllers.unitree import UnitreeLocoController
+    from hiwbc.controllers.unitree_loco import UnitreeLocoController
     ctrl = UnitreeLocoController(num_actions=12, default_pos=[0.0] * 12,
                                  forward_fn=lambda o: np.zeros(12, np.float32))
     assert ctrl.motion_spaces == ()
@@ -168,7 +169,8 @@ def test_twist_needs_root_pose():
 
 
 def test_supermimic_goal_from_clip_matches_goal_features():
-    ctrl = SuperMimicController(forward_fn=lambda o: np.zeros(29, np.float32), default_pos=[0.05] * 29,
+    ctrl = SuperMimicController(forward_fn=lambda o: np.zeros(29, np.float32),
+                                joint_names=SUPERMIMIC_JOINT_NAMES, default_pos=[0.05] * 29,
                                 action_scale=[0.25] * 29, bound_torque=False)
     clip = _walk(T=30, names=SUPERMIMIC_JOINT_NAMES[:2])
     p = ClipPlayer(clip, 0.02)
@@ -277,7 +279,7 @@ class _ToyKin:
 
 
 def _kungfubot(**kw):
-    from hiwbc.controllers.kungfubot import KungfuBotTrackerController
+    from hiwbc.controllers.kungfubot_tracker import KungfuBotTrackerController
 
     names = ("a", "b", "c")
     return KungfuBotTrackerController(
@@ -364,7 +366,7 @@ def test_start_places_clip_under_base_pos():
 
 
 def _h2h(**kw):
-    from hiwbc.controllers.protomotions import ProtoMotionsTrackerController
+    from hiwbc.controllers.protomotions_tracker import ProtoMotionsTrackerController
 
     return ProtoMotionsTrackerController(
         num_actions=3, default_pos=[0.1] * 3, joint_names=("a", "b", "c"),

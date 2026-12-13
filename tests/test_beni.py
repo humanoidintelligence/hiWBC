@@ -14,23 +14,35 @@ import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers, make_controller
 from hiwbc.configs.beni_loco.mondo_beni import (
+    ACTION_SCALE,
     BENI_MODELS,
+    BODY_POSE_DEFAULT,
+    BODY_POSE_RANGE,
     DEFAULT_POS,
     JOINT_NAMES,
     KD,
     KP,
     OBS_JOINT_NAMES,
+    VX_STEP,
+    WHEELS,
+    WZ_STEP,
 )
-from hiwbc.controllers.beni import BeniLocoController
+from hiwbc.controllers.beni_loco import BeniLocoController
 from hiwbc.runtime import load_onnx_runner
 
 POLICIES = Path(BENI_MODELS).expanduser()
+
+_PROFILE_KW = {
+    "action_scale": ACTION_SCALE, "wheels": WHEELS,
+    "vx_step": VX_STEP, "wz_step": WZ_STEP,
+    "body_pose_range": BODY_POSE_RANGE, "body_pose_default": BODY_POSE_DEFAULT,
+}
 
 
 def _ctrl(forward_fn=lambda obs: np.zeros(7, dtype=np.float32), **kw) -> BeniLocoController:
     return BeniLocoController(default_pos=DEFAULT_POS, forward_fn=forward_fn,
                               joint_names=JOINT_NAMES, obs_joint_names=OBS_JOINT_NAMES,
-                              kp=KP, kd=KD, **kw)
+                              kp=KP, kd=KD, **_PROFILE_KW, **kw)
 
 
 # Observation-order default (L1 R1 head_yaw L2 R2 LW RW).
@@ -53,7 +65,8 @@ def _ref(twist=(0.0, 0.0, 0.0), **extra) -> Reference:
 
 def test_registered():
     assert "beni_loco" in available_controllers()
-    ctrl = make_controller("beni_loco", default_pos=DEFAULT_POS, forward_fn=lambda o: np.zeros(7))
+    ctrl = make_controller("beni_loco", default_pos=DEFAULT_POS, forward_fn=lambda o: np.zeros(7),
+                           joint_names=JOINT_NAMES, obs_joint_names=OBS_JOINT_NAMES, **_PROFILE_KW)
     assert ctrl.num_actions == 7
     assert ctrl.control_dt == pytest.approx(0.01)   # 0.002 s x decimation 5
 
@@ -139,7 +152,8 @@ def test_missing_head_gyro_is_refused():
 def test_wheels_must_be_velocity_driven():
     with pytest.raises(ValueError, match="wheels"):
         BeniLocoController(default_pos=DEFAULT_POS, forward_fn=lambda o: np.zeros(7),
-                           kp=[0.5, 0.5, 0.5, 0.5, 1.0, 0.0, 3.0])
+                           joint_names=JOINT_NAMES, obs_joint_names=OBS_JOINT_NAMES,
+                           kp=[0.5, 0.5, 0.5, 0.5, 1.0, 0.0, 3.0], **_PROFILE_KW)
 
 
 @pytest.mark.skipif(not (POLICIES / "policy.onnx").is_file(), reason="no Open-Beni policy.onnx")

@@ -68,7 +68,7 @@ General conventions:
 | `WbcRobot` | class | `hiwbc.robot` | The hiRobot layer (`type: wbc`); imports `hirobot`, so not re-exported |
 | `make_remote`, `RemoteFn`, `ForwardTimeout`, `RemoteError` | function / classes | `hiwbc.remote` | Run a controller's model forward on `hiwbc.serve` |
 | `ModelServer` | class | `hiwbc.serve` | The forward service (`python -m hiwbc.serve`) |
-| `robot_configs` | function | `hiwbc.examples` | Name -> path of the robot configs shipped with hiWBC ([WbcRobot](#wbcrobot-the-hirobot-layer)) |
+| `robot_configs` | function | `hiwbc.configs` | Name -> path of the robot configs shipped with hiWBC ([WbcRobot](#wbcrobot-the-hirobot-layer)) |
 | `__version__` | str | `hiwbc` | Package version |
 
 Importing `hiwbc` imports `hiwbc.controllers`, which registers the built-in
@@ -77,20 +77,21 @@ controllers. Controller classes live in their modules:
 | Module | Classes and helpers |
 |---|---|
 | `hiwbc.controllers.echo` | `EchoController` |
-| `hiwbc.controllers.unitree` | `UnitreeLocoController`, `ObsScales` |
-| `hiwbc.controllers.smooth` | `SmoothLocoController`, `SmoothObsScales` |
-| `hiwbc.controllers.asap` | `AsapTrackerController`, `AsapObsScales` |
-| `hiwbc.controllers.amo` | `AmoLocoController`, `load_amo_runners` |
-| `hiwbc.controllers.twist` | `TwistTrackerController` |
-| `hiwbc.controllers.beyondmimic` | `BeyondMimicTrackerController` |
-| `hiwbc.controllers.protomotions` | `ProtoMotionsTrackerController` |
-| `hiwbc.controllers.kungfubot` | `KungfuBotTrackerController` |
-| `hiwbc.controllers.supermimic` | `SuperMimicController`, `goal_features`, `load_onnx_runner`, `SUPERMIMIC_JOINT_NAMES` |
-| `hiwbc.controllers.blinkmimic` | `BlinkMimicController`, `goal_features`, `load_npz_runner`, `load_pt_runner`, `self_check`, `load_onnx_motion`, `BLINKMIMIC_JOINT_NAMES`, G1 tables (`G1_DEFAULT_POS`, `G1_ACTION_SCALE`, `G1_KP`, `G1_KD`, `G1_EFFORT`) |
+| `hiwbc.controllers.unitree_loco` | `UnitreeLocoController`, `ObsScales` |
+| `hiwbc.controllers.smooth_loco` | `SmoothLocoController`, `SmoothObsScales` |
+| `hiwbc.controllers.asap_tracker` | `AsapTrackerController`, `AsapObsScales` |
+| `hiwbc.controllers.amo_loco` | `AmoLocoController`, `load_amo_runners` |
+| `hiwbc.controllers.twist_tracker` | `TwistTrackerController` |
+| `hiwbc.controllers.beyondmimic_tracker` | `BeyondMimicTrackerController` |
+| `hiwbc.controllers.protomotions_tracker` | `ProtoMotionsTrackerController` |
+| `hiwbc.controllers.kungfubot_tracker` | `KungfuBotTrackerController` |
+| `hiwbc.controllers.supermimic` | `SuperMimicController`, `goal_features`, `obs_dim`, `goal_dim`, `load_onnx_runner` |
+| `hiwbc.controllers.blinkmimic` | `BlinkMimicController`, `goal_features`, `load_npz_runner`, `load_pt_runner`, `self_check`, `load_onnx_motion`, `obs_dim`, `goal_dim`, `frame_dim` |
 | `hiwbc.controllers.sonic` | `SonicController`, `SonicRobotConfig`, `SonicObsConfig`, `ENCODER_MODE_IDS`, `load_onnx_runner`, `vr_3point`, `VR_3POINT_NAMES` |
-| `hiwbc.controllers.sonic_planner` | `SonicPlanner`, `LocomotionMode`, `velocity_command`, `load_planner_runner` |
-| `hiwbc.configs.blinkmimic.unitree_g1` | `check_onnx_metadata` |
-| `hiwbc.configs.sonic.unitree_g1` | `SONIC_G1`, `SONIC_VARIANTS`, G1 tables (`G1_JOINT_NAMES`, `G1_JOINT_NAMES_MUJOCO`, `G1_DEFAULT_POS`, `G1_ACTION_SCALE`, `G1_KP`, `G1_KD`, ...) |
+| `hiwbc.controllers.sonic.planner_sonic` | `SonicPlanner`, `LocomotionMode`, `velocity_command`, `load_planner_runner` |
+| `hiwbc.configs.blinkmimic.unitree_g1` | `check_onnx_metadata`, `BLINKMIMIC_JOINT_NAMES`, G1 tables (`G1_DEFAULT_POS`, `G1_ACTION_SCALE`, `G1_KP`, `G1_KD`, `G1_EFFORT`) |
+| `hiwbc.configs.supermimic.unitree_g1` | `SUPERMIMIC_JOINT_NAMES` |
+| `hiwbc.configs.sonic.unitree_g1` | `SONIC_G1`, `SONIC_VARIANTS`, G1 tables (`G1_JOINT_NAMES`, `G1_JOINT_NAMES_MUJOCO`, `G1_DEFAULT_POS`, `G1_ACTION_SCALE`, `G1_KP`, `G1_KD`, `G1_VR_3POINT_BODIES`, `G1_VR_3POINT_OFFSETS`, `G1_VR_3POINT_DEFAULT_POS`, `G1_VR_3POINT_DEFAULT_QUAT`, ...) |
 | `hiwbc.configs.<controller>.<robot>` | One profile module each (see [Profiles](#profiles)) |
 | `hiwbc.references` | `ClipPlayer`, `require_clip` |
 | `hiwbc.math_utils` | Quaternion and projected-gravity helpers |
@@ -270,7 +271,7 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | Function | Description |
 |---|---|
 | `load(profile, **options) -> Controller` | Build the controller. `options` are `variant` plus the profile's `default_options`; another key raises `TypeError`, an unknown variant `ValueError`. The checkpoint is loaded here, so a missing file fails now. `runtime="remote"`, `endpoint`, `remote_timeout_s` run the forward on a server ([Remote inference](#remote-inference)) |
-| `profile_info(profile, options=None) -> dict` | What `load(profile, **options)` would build, without loading a checkpoint or a model runtime: `description`, `variant`, `joint_names` (the joints the controller drives), `velocity_limits` (as `WbcRobot.base_velocity_limits`), `missing_files` (checkpoint files `load` would open that are not on disk; `[]`: all there). `options` may be a whole `wbc` layer entry: keys that are not the profile's are ignored. A field the profile does not describe is `None`; `sonic/unitree_g1` and `unitree_loco/unitree_g1` describe all of them. Unknown profile `KeyError`, unknown variant `ValueError` |
+| `profile_info(profile, options=None) -> dict` | What `load(profile, **options)` would build, without loading a checkpoint or a model runtime: `description`, `variant`, `joint_names` (the joints the controller drives), `velocity_limits` (as `WbcRobot.base_velocity_limits`), `missing_files` (checkpoint files `load` would open that are not on disk; `[]`: all there). `options` may be a whole `wbc` layer entry: keys that are not the profile's are ignored. A field the profile does not describe is `None`. Every shipped profile but `echo/default` gives `missing_files`; `sonic/unitree_g1`, `unitree_loco/unitree_g1` and the profiles of the robots other than G1 also give `joint_names`, and all of those but `microduck_loco/pollen_microduck` give `velocity_limits`. Unknown profile `KeyError`, unknown variant `ValueError` |
 | `get_profile(name) -> Profile` | The `Profile` (`name`, `variants`, `default_variant`, `default_options`, `description`, `info`). Imports its module on first use |
 | `available_profiles() -> list[str]` | Shipped and registered profiles. Lists module names without importing them, so no model runtime is loaded |
 | `register_profile(name, *, build, variants, default_options=None, description="", info=None)` | Register a profile from a `configs/` module. `build(variant_data, options) -> Controller`; `info(variant_data, options) -> dict` with `joint_names`, `velocity_limits`, `files` (checkpoint paths), for `profile_info` |
@@ -316,7 +317,7 @@ and `policy_best.onnx`. EngineAI: `$HIWBC_ENGINEAI_MODELS` or `~/.cache/hiwbc/en
 engineai_rl_lab's AMP walk exports renamed `pm01_amp_walk.onnx`, `t800_amp_walk.onnx` and
 `t800_amp_walk_plane.onnx` (see the [locomotion guide](guides/locomotion.md#engineai_loco)).
 RoboParty: `$HIWBC_ROBOPARTY_MODELS` or `~/.cache/hiwbc/roboparty`, as `rpo/` and `rp1/`;
-the policies are GPL-3.0 and you download them yourself from
+the policies are GPL-3.0 and `python -m hiwbc.setup` downloads them from
 [roboparty_inference](https://github.com/Roboparty/roboparty_inference) (`robots/<robot>/models/`).
 
 ## Motion clips
@@ -538,7 +539,7 @@ in the package, each a free-standing MuJoCo robot with a `wbc` layer:
 
 Each file's header comment says where the model and the checkpoint go. Open one with
 `make_robot(path)`. They are in
-`hiwbc/hirobot_configs/robots/`, registered under hiRobot's `hirobot.configs`
+`hiwbc/configs/robots/`, registered under hiRobot's `hirobot.configs`
 entry point, so hiRobot also finds them by
 name: `make_robot("g1_sonic")`, `defaults: [robots/g1_sonic]`. A built-in
 hiRobot config with the same name comes first.
@@ -653,7 +654,7 @@ zero-filled at construction and on `reset()`.
 
 ### `amo_loco`
 
-`AmoLocoController` (`hiwbc.controllers.amo`), after RoboJuDo's `AMOPolicy`
+`AmoLocoController` (`hiwbc.controllers.amo_loco`), after RoboJuDo's `AMOPolicy`
 ([AMO](https://github.com/OpenTeleVision/AMO)). The policy observes all body
 joints but drives only the leading `num_actions` (G1: 23 observed, 15 driven).
 An adapter MLP maps the height / torso command and the arm angles to part of
@@ -703,7 +704,7 @@ in phase, otherwise it moves them to antiphase.
 
 ### `microduck_loco`
 
-`MicroduckLocoController` (`hiwbc.controllers.microduck`), after the observation
+`MicroduckLocoController` (`hiwbc.controllers.microduck_loco`), after the observation
 of Pollen Robotics' Microduck daemon (`duck-control/src/obs.rs`). 14 joints, 61
 inputs, 50 Hz; see the [locomotion guide](guides/locomotion.md#microduck_loco).
 
@@ -722,7 +723,7 @@ inputs, 50 Hz; see the [locomotion guide](guides/locomotion.md#microduck_loco).
 
 ### `engineai_loco`
 
-`EngineAILocoController` (`hiwbc.controllers.engineai`), after EngineAI's native SDK
+`EngineAILocoController` (`hiwbc.controllers.engineai_loco`), after EngineAI's native SDK
 `RlLabRunner` (`rl_lab_runner.cc`) and engineai_rl_lab's AMP `PolicyCfg`. 23 joints,
 1128 inputs, 100 Hz; see the [locomotion guide](guides/locomotion.md#engineai_loco).
 
@@ -742,28 +743,34 @@ term after term, oldest first; the first tick fills them all with the current fr
 
 ### `beni_loco`
 
-`BeniLocoController` (`hiwbc.controllers.beni`), after Open-Beni's policy observation
+`BeniLocoController` (`hiwbc.controllers.beni_loco`), after Open-Beni's policy observation
 (`beni_velocity_flat_env_cfg.py`, `web/game/physics.mjs`). 7 joints, 40 inputs, 100 Hz;
 see the [locomotion guide](guides/locomotion.md#beni_loco).
 
 | Argument | Default | Description |
 |---|---|---|
 | `default_pos`, `forward_fn` | required | 7 home angles (wheels 0); `obs (40,) -> action (7,)`, stateful (GRU) |
+| `joint_names`, `obs_joint_names` | required | Action order and observation order; the observation-to-action mapping is derived from them |
+| `action_scale` | required | 7 per-joint scales |
+| `wheels` | required | Wheel indices in action order (velocity-driven) |
+| `vx_step`, `wz_step` | required | Per-tick ramp caps on the command (m/s, rad/s) |
+| `body_pose_range`, `body_pose_default` | required | Trained `(pitch, roll, height)` ranges, shape (3, 2), and the default inside them |
 | `head_gyro_key` | `"head_angular_velocity"` | `state.extra` key of the head gyro (3, rad/s) |
 | `control_hz` | `100` | |
 | `stand_command` | `(0, 0, 0)` | |
 
-`value` is `[vx, vy, wz]`, `vy` ignored, ramped by at most 0.03 m/s and 0.06 rad/s per
-tick. `extra["body_pose"]` (`pitch, roll, height`, default `0, 0, 0.11`, clipped to the
-trained range) and `extra["head_yaw"]` (default 0) are optional. A missing head gyro or a
-wrong width raises `ValueError`. Actions `L1 R1 L2 R2 LW RW head_yaw`, scale
-`0.25 x4, 20 x2, 0.5`, no clip, no EMA. The wheels go out as `JointTarget.velocity`
+`value` is `[vx, vy, wz]`, `vy` ignored, ramped by at most `vx_step` and `wz_step` per
+tick. `extra["body_pose"]` (`pitch, roll, height`, default `body_pose_default`, clipped to
+`body_pose_range`) and `extra["head_yaw"]` (default 0) are optional. A missing head gyro or a
+wrong width raises `ValueError`. No clip, no EMA. The Beni values (actions
+`L1 R1 L2 R2 LW RW head_yaw`, scale `0.25 x4, 20 x2, 0.5`, ramp 0.03 m/s and 0.06 rad/s,
+body pose default `0, 0, 0.11`) are in `hiwbc.configs.beni_loco.mondo_beni`. The wheels go out as `JointTarget.velocity`
 (`20 a` rad/s) with kp 0 and their position target at the measured angle. Wheel
 `default_pos` or `kp` other than 0 raises `ValueError`.
 
 ### `roboparty_loco`
 
-`RobopartyLocoController` (`hiwbc.controllers.roboparty`), after the policy
+`RobopartyLocoController` (`hiwbc.controllers.roboparty_loco`), after the policy
 observation of RoboParty's training env (robolab). 23 (RPO) or 28 (RP1) joints,
 50 Hz; see the [locomotion guide](guides/locomotion.md#roboparty_loco).
 
@@ -797,7 +804,7 @@ own motion as a [behavior](#behaviors). Otherwise playback and heading
 alignment are the caller's. Each `frames` value is flattened
 before use. A missing key raises `ValueError` naming it.
 
-The four trackers (`hiwbc.controllers.twist`, `beyondmimic`, `protomotions`, `kungfubot`) share these arguments:
+The four trackers (`hiwbc.controllers.twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`, `kungfubot_tracker`) share these arguments:
 
 | Argument | Default | Description |
 |---|---|---|
@@ -867,6 +874,7 @@ Extra arguments:
 | `motion_name` | `None` | Behavior name. Required with `motion_fn` |
 | `motion_frames` | `None` | Frames in the baked-in motion. Required with `motion_fn` |
 | `anchor_body_index` | `None` | Index of the anchor body (`torso_link`) in `body_quat_w`. Required with `motion_fn` |
+| `waist_axes` | `()` | `(joint name, axis)` pairs, pelvis to torso, used to compute the torso orientation when `state.extra["torso_quat"]` is absent. The G1 profile passes `G1_WAIST_AXES` (`hiwbc.configs.beyondmimic_tracker.unitree_g1`) |
 
 | `frames` key | Content | Needed |
 |---|---|---|
@@ -896,8 +904,9 @@ the controller plays it the way RoboJuDo's `use_motion_from_model` mode does:
    heading at the first tick.
 4. `motion_anchor_ori_b` is the reference anchor orientation relative to the
    robot's torso. The torso orientation is `state.extra["torso_quat"]` if given,
-   else `base_quat` turned by the `waist_yaw`, `waist_roll` and `waist_pitch`
-   joint angles (the G1 pelvis-to-torso chain).
+   else `base_quat` turned by the `waist_axes` joint angles (for the G1:
+   `waist_yaw`, `waist_roll`, `waist_pitch`, the pelvis-to-torso chain). With
+   `waist_axes` empty it is `base_quat`.
 5. With a state estimator, `motion_anchor_pos_b` is zero (the robot anchor
    position is taken equal to the reference's, RoboJuDo's
    `override_robot_anchor_pos`) and `base_lin_vel` comes from
@@ -961,20 +970,23 @@ different observation layouts and are not covered.
 
 ```python
 from hiwbc.controllers.supermimic import SuperMimicController
+from hiwbc.configs.supermimic.unitree_g1 import SUPERMIMIC_JOINT_NAMES
 
-ctrl = SuperMimicController.from_bundle("supermimic_deploy/assets")
-# or: make_controller("supermimic", assets_dir="supermimic_deploy/assets")
+ctrl = SuperMimicController.from_bundle("supermimic_deploy/assets", joint_names=SUPERMIMIC_JOINT_NAMES)
+# or: make_controller("supermimic", assets_dir="supermimic_deploy/assets", joint_names=SUPERMIMIC_JOINT_NAMES)
 ```
 
-`from_bundle(assets_dir, *, check_hash=True, providers=None, **kwargs)` reads
-the bundle's `config.json` and `policy.onnx`. It raises `ValueError` if the
-joint order differs from `SUPERMIMIC_JOINT_NAMES`, the history or future-frame
-count is not 10, or the ONNX sha256 differs from the config. It needs the
+`from_bundle(assets_dir, *, joint_names=None, check_hash=True, providers=None,
+**kwargs)` reads the bundle's `config.json` and `policy.onnx`. It raises
+`ValueError` if `joint_names` is given and the bundle's joint order differs from
+it (a profile passes `SUPERMIMIC_JOINT_NAMES`), if the history or future-frame
+count is not 10, or if the ONNX sha256 differs from the config. It needs the
 `onnx` extra.
 
 | Argument | Default | Description |
 |---|---|---|
 | `forward_fn` | required | `((930,), (680,)) -> (29,)`; `load_onnx_runner(path)` builds one |
+| `joint_names` | required | Joint order of the policy (29 names, hiRobot names, no `_joint` suffix). `from_bundle` reads it from the bundle; a profile passes `SUPERMIMIC_JOINT_NAMES` |
 | `default_pos` | required | `q0`, SDK joint order |
 | `action_scale` | required | Per joint |
 | `kp`, `kd` | `None` | Returned with every target |
@@ -1013,16 +1025,20 @@ from hiwbc.controllers.blinkmimic import BlinkMimicController, load_pt_runner
 
 ctrl = hiwbc.load("blinkmimic/unitree_g1", checkpoint="model_2700.pt")
 # or by hand:
-from hiwbc.controllers.blinkmimic import G1_ACTION_SCALE, G1_DEFAULT_POS, G1_EFFORT, G1_KD, G1_KP
+from hiwbc.configs.blinkmimic.unitree_g1 import (
+    BLINKMIMIC_JOINT_NAMES, G1_ACTION_SCALE, G1_DEFAULT_POS, G1_EFFORT, G1_KD, G1_KP,
+)
 
 fwd = load_pt_runner("model_2700.pt", default_pos=G1_DEFAULT_POS, action_scale=G1_ACTION_SCALE)
-ctrl = BlinkMimicController(forward_fn=fwd, default_pos=G1_DEFAULT_POS,
-                            action_scale=G1_ACTION_SCALE, kp=G1_KP, kd=G1_KD, effort=G1_EFFORT)
+ctrl = BlinkMimicController(forward_fn=fwd, joint_names=BLINKMIMIC_JOINT_NAMES,
+                            default_pos=G1_DEFAULT_POS, action_scale=G1_ACTION_SCALE,
+                            kp=G1_KP, kd=G1_KD, effort=G1_EFFORT)
 ```
 
 | Argument | Default | Description |
 |---|---|---|
-| `forward_fn` | `None` | `forward_fn((obs_history (10, 99), goal (730,))) -> (29,)`; `load_pt_runner` (or, for XMimic, `load_npz_runner`) builds one. `None` for a single-motion export, which then only plays its behavior. Give `forward_fn`, `motion_fn` or both |
+| `forward_fn` | `None` | `forward_fn((obs_history (N, 99), goal (730,))) -> (N,)`; `load_pt_runner` (or, for XMimic, `load_npz_runner`) builds one. `None` for a single-motion export, which then only plays its behavior. Give `forward_fn`, `motion_fn` or both |
+| `joint_names` | required | Joint order of the policy (hiRobot names, no `_joint` suffix). A profile passes `BLINKMIMIC_JOINT_NAMES` |
 | `default_pos` | required | `q0`, SDK joint order |
 | `action_scale` | required | Per joint, `0.25 * effort / kp` |
 | `kp`, `kd` | `None` | Returned with every target |
@@ -1104,7 +1120,8 @@ the arguments, frames, layout and gains above apply unchanged.
 
 ```python
 import hiwbc
-from hiwbc.controllers.blinkmimic import G1_ACTION_SCALE, G1_DEFAULT_POS, load_npz_runner, self_check
+from hiwbc.configs.blinkmimic.unitree_g1 import G1_ACTION_SCALE, G1_DEFAULT_POS
+from hiwbc.controllers.blinkmimic import load_npz_runner, self_check
 
 ctrl = hiwbc.load("blinkmimic/unitree_g1", variant="xmimic", checkpoint="ckpt_5800.npz")
 # or the runner alone:
@@ -1192,13 +1209,16 @@ holds the default pose at `stand_root_z`, facing the robot's heading, in
 `joint` mode with `play=False`.
 
 `SonicRobotConfig(joint_names, default_pos, action_scale, kp, kd,
-lower_body_index, wrist_index=())` holds everything robot-specific, in the
+lower_body_index, wrist_index=(), vr_3point_defaults=None)` holds everything robot-specific, in the
 controller's joint order. `kp` / `kd` are returned with every target.
 `lower_body_index` and `wrist_index` select the joints the teleop and SMPL
 encoder terms read; a robot without wrists leaves `wrist_index` empty, and a
 checkpoint that uses wrist terms then raises `ValueError` at construction. Joint
 terms in the observation are sized from the config, so nothing in the controller
-assumes 29 joints.
+assumes 29 joints. `vr_3point_defaults` is `(pos (3, 3), quat (3, 4))`, the VR points
+used when a target is not given; `ee_targets` and `cartesian_rest()` raise `ValueError`
+without it. `SONIC_G1` sets the deployment's G1 values. `vr_3point(targets, *,
+default_pos, default_quat)` builds the two arrays for a `teleop` frame.
 
 No EMA and no clip are applied. For `SONIC_G1` the joint order is IsaacLab
 order, `G1_JOINT_NAMES`; this differs from the G1's hardware (MuJoCo) order in
@@ -1285,7 +1305,7 @@ array. `reset()` clears the history and the token.
 
 ### Locomotion planner
 
-`hiwbc.controllers.sonic_planner.SonicPlanner(planner_fn, *, qpos_joint_index,
+`hiwbc.controllers.sonic.planner_sonic.SonicPlanner(planner_fn, *, qpos_joint_index,
 lower_body_index, default_height=0.78874, control_dt=0.02, look_ahead=2,
 seed=1234, background=False)` ports the planner path of NVIDIA's C++
 deployment (`localmotion_kplanner.hpp`). The `sonic/unitree_g1` profile builds
@@ -1353,8 +1373,10 @@ controllers wired up for real checkpoints.
    checkpoint inside the controller.
 4. If the controller keeps a clock or history, override `reset()` (call
    `super().reset()`) and advance the clock in `step` after `super().step(...)`.
-5. Register a factory in `hiwbc/controllers/` and import its module in
-   `hiwbc/controllers/__init__.py`:
+5. Put it in `hiwbc/controllers/<name>/controller_<name>.py` (`<name>` is the
+   registered name; no robot's joint order or gains in it, those go in the
+   profile), export its public names from the folder's `__init__.py`, register a
+   factory and import the package in `hiwbc/controllers/__init__.py`:
 
    ```python
    @register_controller("my_tracker")

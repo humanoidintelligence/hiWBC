@@ -1,8 +1,8 @@
 """Shared by the ``roboparty_loco`` profiles: the variant record and its builder.
 
-The policies are GPL-3.0 and hiWBC does not ship them. Download them from
-``Roboparty/roboparty_inference`` (read at commit ``49c7872``), ``robots/<robot>/models/``,
-into ``checkpoint_dir`` (default ``~/.cache/hiwbc/roboparty``, or set
+The policies are GPL-3.0 and hiWBC does not bundle them. ``python -m hiwbc.setup``
+downloads them from ``Roboparty/roboparty_inference`` (commit ``49c7872``),
+``robots/<robot>/models/``, into ``checkpoint_dir`` (default ``~/.cache/hiwbc/roboparty``, or set
 ``HIWBC_ROBOPARTY_MODELS``) as ``<robot>/<file>``, e.g. ``rpo/policy.onnx``.
 
 Every value in a profile is from that robot's ``robots/<robot>/configs/<config>.yaml``
@@ -18,7 +18,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...controllers.roboparty import RobopartyLocoController
+from ...controllers.roboparty_loco import RobopartyLocoController
 from ...runtime import load_onnx_runner
 from .._common import checkpoint
 

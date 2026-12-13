@@ -204,7 +204,7 @@ ref = Reference(ReferenceKind.VELOCITY, value=np.array([0.5, 0.0, 0.0]))   # [vx
 target = ctrl.step(state, ref)
 ```
 
-`[0, 0, 0]` stands still (the planner's idle mode). `hiwbc.controllers.sonic_planner`
+`[0, 0, 0]` stands still (the planner's idle mode). `hiwbc.controllers.sonic.planner_sonic`
 follows the deployment's planner path:
 
 - `[vx, vy, wz]` becomes a planner command the way the gamepad does: `wz` turns

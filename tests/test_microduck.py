@@ -13,7 +13,7 @@ import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers, make_controller
 from hiwbc.configs.microduck_loco.pollen_microduck import MICRODUCK_MODELS
-from hiwbc.controllers.microduck import MicroduckLocoController
+from hiwbc.controllers.microduck_loco import MicroduckLocoController
 
 # duck-control/src/model.rs DEFAULT_POSITION, mouth (index 9) left out.
 HOME = [0.0, -0.0873, -0.4579, -0.0049, 0.4530, 0.3491, 0.3491, 0.0, 0.0,

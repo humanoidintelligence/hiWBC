@@ -45,8 +45,12 @@ dev = ["pytest>=7.0", "ruff>=0.4"]
 wbc = "hiwbc.plugin"
 
 [project.entry-points."hirobot.configs"]
-# Robot configs with a wbc layer (hiwbc/hirobot_configs/robots/*.yaml), found by name.
-hiwbc = "hiwbc.hirobot_configs"
+# Robot configs with a wbc layer (hiwbc/configs/robots/*.yaml), found by name.
+hiwbc = "hiwbc.configs"
+
+[project.entry-points."hiwbc.obs_terms"]
+# Modules that register observation terms for manager_policy (hiwbc.controllers.manager_policy
+# register_obs_term) when imported. hiWBC's own terms are built in; other packages add here.
 
 [project.urls]
 Homepage = "https://github.com/humanoidintelligence/hiWBC"
@@ -57,7 +61,7 @@ Changelog = "https://github.com/humanoidintelligence/hiWBC/blob/main/CHANGELOG.m
 where = ["src"]
 
 [tool.setuptools.package-data]
-hiwbc = ["hirobot_configs/robots/*.yaml"]
+hiwbc = ["configs/robots/*.yaml"]
 
 [tool.setuptools.dynamic]
 version = { attr = "hiwbc.__version__" }

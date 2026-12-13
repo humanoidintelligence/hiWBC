@@ -26,7 +26,7 @@ pass a stub, so the full suite runs on any machine.
 |---|---|---|
 | New checkpoint of a supported policy | A variant in its profile, `src/hiwbc/configs/<controller>/<robot>.py`, with the values that checkpoint was trained with; a line in the guide | Controller code, unless the observation changed |
 | Supported controller on a new robot | A profile `src/hiwbc/configs/<controller>/<robot>.py`: joint names, default pose, gains, scales | Controller code |
-| New controller | One file in `src/hiwbc/controllers/`, a profile, a test that pins the observation layout by value, a row in [Supported controllers](docs/supported_controllers.md) and a section in the matching guide | `WbcRobot`, other controllers, hiRobot |
+| New controller | A folder `src/hiwbc/controllers/<name>/` (`controller_<name>.py` with no robot's values, an `__init__.py` exporting its public names), a profile, a test that pins the observation layout by value, a row in [Supported controllers](docs/supported_controllers.md) and a section in the matching guide | `WbcRobot`, other controllers, hiRobot |
 | Core (`types.py`, `controller.py`, `registry.py`, `robot.py`, `remote.py`) | Open an issue first. Every controller and the `wbc` layer depend on these | |
 
 [Writing a controller](docs/api.md#writing-a-controller) in the API reference has

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers
-from hiwbc.controllers.amo import AmoLocoController
+from hiwbc.controllers.amo_loco import AmoLocoController
 
 NA, NU = 15, 8          # actuated (lower body + waist), upper-body (arms)
 ND = NA + NU

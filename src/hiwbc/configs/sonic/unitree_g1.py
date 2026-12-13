@@ -92,6 +92,25 @@ G1_KP = _KP_MUJOCO[ISAACLAB_TO_MUJOCO_INDEX].astype(np.float32)
 G1_KD = _KD_MUJOCO[ISAACLAB_TO_MUJOCO_INDEX].astype(np.float32)
 
 
+# ----- VR 3-point tracking (G1-specific) ------------------------------------
+#: G1 bodies tracked by the three VR points (``vr_3point_body`` of the training config).
+G1_VR_3POINT_BODIES = ("left_wrist_yaw_link", "right_wrist_yaw_link", "torso_link")
+#: Offset of each VR point in its body frame (``vr_3point_body_offset``).
+G1_VR_3POINT_OFFSETS = np.array(
+    [[0.18, -0.025, 0.0], [0.18, 0.025, 0.0], [0.0, 0.0, 0.35]]
+)
+#: Deployment default positions when a VR target is not given (root frame).
+G1_VR_3POINT_DEFAULT_POS = np.array(
+    [[0.0903, 0.1615, -0.2411], [0.1280, -0.1522, -0.2461], [0.0241, -0.0081, 0.4028]],
+    dtype=np.float32,
+)
+#: Deployment default quaternions, [x, y, z, w].
+G1_VR_3POINT_DEFAULT_QUAT = np.array(
+    [[0.3145, 0.5533, -0.2506, 0.7295], [-0.2639, 0.5395, 0.3217, 0.7320],
+     [0.011, 0.0402, -0.0002, 0.9991]], dtype=np.float32,
+)
+
+
 # ----- observation layouts ---------------------------------------------------
 
 
@@ -234,6 +253,7 @@ SONIC_G1 = SonicRobotConfig(
     kd=G1_KD,
     lower_body_index=G1_LOWER_BODY_INDEX,
     wrist_index=G1_WRIST_INDEX,
+    vr_3point_defaults=(G1_VR_3POINT_DEFAULT_POS, G1_VR_3POINT_DEFAULT_QUAT),
 )
 
 
@@ -279,7 +299,7 @@ def _build(obs: SonicObsConfig, options: dict):
     if options["planner"]:
         if not options["encoder"]:
             raise ValueError("planner=True needs encoder=True")
-        from ...controllers.sonic_planner import SonicPlanner, load_planner_runner
+        from ...controllers.sonic.planner_sonic import SonicPlanner, load_planner_runner
 
         planner = SonicPlanner(
             load_planner_runner(str(checkpoint(files["planner"])),

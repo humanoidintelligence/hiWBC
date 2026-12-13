@@ -4,11 +4,12 @@ import numpy as np
 import pytest
 
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers
-from hiwbc.controllers.beyondmimic import BeyondMimicTrackerController
-from hiwbc.controllers.kungfubot import KungfuBotTrackerController
-from hiwbc.controllers.protomotions import ProtoMotionsTrackerController
-from hiwbc.controllers.smooth import SmoothLocoController
-from hiwbc.controllers.twist import TwistTrackerController
+from hiwbc.configs.beyondmimic_tracker.unitree_g1 import G1_WAIST_AXES
+from hiwbc.controllers.beyondmimic_tracker import BeyondMimicTrackerController
+from hiwbc.controllers.kungfubot_tracker import KungfuBotTrackerController
+from hiwbc.controllers.protomotions_tracker import ProtoMotionsTrackerController
+from hiwbc.controllers.smooth_loco import SmoothLocoController
+from hiwbc.controllers.twist_tracker import TwistTrackerController
 
 
 def _state(n: int) -> ControllerState:
@@ -194,7 +195,8 @@ def _bm(calls, wose=True):
     return BeyondMimicTrackerController(
         num_actions=5, default_pos=[0.0] * 5, joint_names=_BM_NAMES,
         forward_fn=lambda o: np.zeros(5, np.float32), without_state_estimator=wose,
-        motion_fn=_bm_motion(calls), motion_name="jump", motion_frames=4, anchor_body_index=1)
+        motion_fn=_bm_motion(calls), motion_name="jump", motion_frames=4, anchor_body_index=1,
+        waist_axes=G1_WAIST_AXES)
 
 
 def test_beyondmimic_behavior_plays_baked_motion():

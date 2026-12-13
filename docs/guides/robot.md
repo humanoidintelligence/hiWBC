@@ -19,7 +19,7 @@ hiRobot itself holds no WBC code; it finds the layer through the
 ## 1. A robot config with a `wbc` layer
 
 ```yaml
-# g1_sonic.yaml: SONIC on the MuJoCo G1
+# src/hiwbc/configs/robots/g1_sonic.yaml: SONIC on the MuJoCo G1 (shipped, make_robot("g1_sonic"))
 defaults: [robots/unitree_g1_mujoco_standing]   # the G1 free on the floor
 
 assembly:
@@ -45,11 +45,21 @@ Every key in the `wbc` entry except `type` goes to `WbcRobot`, and the keys it
 does not know go to `hiwbc.load` as profile options (`variant`,
 `checkpoint_dir`, `device`, `providers`, ...). See [Layer options](#6-layer-options).
 
+[`examples/g1_sonic_walk.py`](../../examples/g1_sonic_walk.py) opens it by name, walks forward on
+`BASE_VELOCITY`, then back to the start on `BASE_POSE`:
+
+```bash
+python -m hiwbc.setup g1_sonic   # the SONIC checkpoints
+python examples/g1_sonic_walk.py
+```
+
+The core of it:
+
 ```python
 import numpy as np
 from hirobot import Action, ControlMode, make_robot
 
-robot = make_robot("g1_sonic.yaml")
+robot = make_robot("g1_sonic")
 robot.action_modes        # (BASE_VELOCITY, MOTION_LATENT, MOTION_CLIP, CARTESIAN, BASE_POSE)
 robot.connect()
 
@@ -277,14 +287,15 @@ python -m hiwbc.serve --profile sonic/unitree_g1 --host 0.0.0.0 --port 5555
 #   [--variant low_latency] [--option checkpoint_dir=/data/sonic] [--option providers=CUDAExecutionProvider]
 ```
 
-On the robot, add to the `wbc` layer:
+On the robot, add to the `wbc` layer (a full config:
+[`examples/g1_sonic_remote.yaml`](../../examples/g1_sonic_remote.yaml)):
 
 ```yaml
 layers:
   - type: wbc
     profile: sonic/unitree_g1
     runtime: remote
-    endpoint: tcp://192.168.123.10:5555
+    endpoint: tcp://<workstation>:5555
     remote_timeout_s: 0.015
 ```
 

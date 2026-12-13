@@ -215,7 +215,7 @@ def available_profiles() -> list[str]:
     pkg = importlib.import_module(_CONFIGS_PACKAGE)
     names = set(_PROFILES)
     for ctrl in pkgutil.iter_modules(pkg.__path__):
-        if not ctrl.ispkg:
+        if not ctrl.ispkg or ctrl.name.startswith("_") or ctrl.name == "robots":
             continue
         sub = importlib.import_module(f"{_CONFIGS_PACKAGE}.{ctrl.name}")
         for robot in pkgutil.iter_modules(sub.__path__):

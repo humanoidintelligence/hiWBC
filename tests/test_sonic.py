@@ -11,20 +11,20 @@ from hiwbc.configs.sonic.unitree_g1 import (
     G1_JOINT_NAMES_MUJOCO,
     G1_KP,
     G1_LOWER_BODY_INDEX,
+    G1_VR_3POINT_DEFAULT_POS,
+    G1_VR_3POINT_DEFAULT_QUAT,
     ISAACLAB_TO_MUJOCO_INDEX,
     SONIC_G1,
     SONIC_VARIANTS,
 )
 from hiwbc.controllers.sonic import (
-    VR_3POINT_DEFAULT_POS,
-    VR_3POINT_DEFAULT_QUAT,
     VR_3POINT_NAMES,
     SonicController,
     SonicRobotConfig,
-    _rot6d,
     vr_3point,
 )
-from hiwbc.controllers.sonic_planner import SonicPlanner
+from hiwbc.controllers.sonic.controller_sonic import _rot6d
+from hiwbc.controllers.sonic.planner_sonic import SonicPlanner
 
 TD = 64
 DEC_DIM = 64 + 10 * (3 + 29 + 29 + 29 + 3)  # 994
@@ -343,16 +343,19 @@ def test_leaving_the_planner_reinitializes_it():
     assert len(calls) == 3
 
 
+_G1_VR = {"default_pos": G1_VR_3POINT_DEFAULT_POS, "default_quat": G1_VR_3POINT_DEFAULT_QUAT}
+
+
 def test_ee_targets_switch_to_teleop_with_vr_points():
     c, enc, _ = _planned()
     pose = np.r_[0.3, 0.2, 0.1, 0, 0, 0, 1.0]
     c.step(_state(0.0), _vel(ee_targets={"left_wrist": pose}))
     obs = enc.inputs[-1]
     assert obs[:4].tolist() == [1, 0, 0, 0]        # teleop
-    pos, quat = vr_3point({"left_wrist": pose})
+    pos, quat = vr_3point({"left_wrist": pose}, **_G1_VR)
     np.testing.assert_allclose(pos[0], [0.3, 0.2, 0.1])
-    np.testing.assert_allclose(pos[1:], VR_3POINT_DEFAULT_POS[1:])   # untouched points: defaults
-    np.testing.assert_allclose(quat[1:], VR_3POINT_DEFAULT_QUAT[1:])
+    np.testing.assert_allclose(pos[1:], G1_VR_3POINT_DEFAULT_POS[1:])   # untouched points: defaults
+    np.testing.assert_allclose(quat[1:], G1_VR_3POINT_DEFAULT_QUAT[1:])
 
 
 def test_cartesian_rest_is_the_deployment_default():
@@ -360,13 +363,14 @@ def test_cartesian_rest_is_the_deployment_default():
     rest = c.cartesian_rest()
     assert set(rest) == {"left_wrist", "right_wrist"}
     i = VR_3POINT_NAMES.index("right_wrist")
-    np.testing.assert_allclose(rest["right_wrist"], np.r_[VR_3POINT_DEFAULT_POS[i], VR_3POINT_DEFAULT_QUAT[i]])
+    np.testing.assert_allclose(rest["right_wrist"],
+                               np.r_[G1_VR_3POINT_DEFAULT_POS[i], G1_VR_3POINT_DEFAULT_QUAT[i]])
 
 
 def test_vr_3point_rejects_bad_targets():
     with pytest.raises(ValueError, match="tracks"):
-        vr_3point({"left_hand": np.zeros(7)})
+        vr_3point({"left_hand": np.zeros(7)}, **_G1_VR)
     with pytest.raises(ValueError, match="7 finite"):
-        vr_3point({"head": np.zeros(6)})
+        vr_3point({"head": np.zeros(6)}, **_G1_VR)
     with pytest.raises(ValueError, match="zero quaternion"):
-        vr_3point({"head": np.zeros(7)})
+        vr_3point({"head": np.zeros(7)}, **_G1_VR)

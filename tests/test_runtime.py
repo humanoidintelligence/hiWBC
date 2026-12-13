@@ -19,7 +19,7 @@ def test_import_hiwbc_loads_no_model_runtime():
         "import sys, hiwbc, hiwbc.runtime, hiwbc.controllers.sonic, hiwbc.controllers.supermimic, "
         "hiwbc.configs.sonic.unitree_g1, hiwbc.controllers.blinkmimic, "
         "hiwbc.configs.blinkmimic.unitree_g1, "
-        "hiwbc.controllers.amo; "
+        "hiwbc.controllers.amo_loco; "
         "print(','.join(m for m in ('torch', 'onnxruntime') if m in sys.modules))"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
@@ -40,7 +40,7 @@ def test_g1_names_match_hirobot_and_dofmap_gives_sonic_permutation():
 
 
 def test_supermimic_names_are_hirobot_names():
-    from hiwbc.controllers.supermimic import SUPERMIMIC_JOINT_NAMES
+    from hiwbc.configs.supermimic.unitree_g1 import SUPERMIMIC_JOINT_NAMES
 
     assert SUPERMIMIC_JOINT_NAMES == G1_JOINT_NAMES_MUJOCO
 

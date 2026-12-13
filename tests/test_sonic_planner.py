@@ -17,7 +17,7 @@ from hiwbc.configs.sonic.unitree_g1 import (
     SONIC_CHECKPOINTS,
     SONIC_PLANNER,
 )
-from hiwbc.controllers.sonic_planner import LocomotionMode, SonicPlanner, velocity_command
+from hiwbc.controllers.sonic.planner_sonic import LocomotionMode, SonicPlanner, velocity_command
 
 IDENT = np.array([1.0, 0.0, 0.0, 0.0])   # [w, x, y, z]
 
@@ -244,7 +244,7 @@ ONNX = os.path.join(os.path.expanduser(SONIC_CHECKPOINTS), SONIC_PLANNER)
 @pytest.mark.skipif(not os.path.isfile(ONNX), reason="planner_sonic.onnx not downloaded")
 def test_released_planner_walks_forward():
     pytest.importorskip("onnxruntime")
-    from hiwbc.controllers.sonic_planner import load_planner_runner
+    from hiwbc.controllers.sonic.planner_sonic import load_planner_runner
 
     p = SonicPlanner(load_planner_runner(ONNX), qpos_joint_index=ISAACLAB_TO_MUJOCO_INDEX,
                      lower_body_index=G1_LOWER_BODY_INDEX)

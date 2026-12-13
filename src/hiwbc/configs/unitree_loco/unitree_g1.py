@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...controllers.unitree import ObsScales, UnitreeLocoController
+from ...controllers.unitree_loco import ObsScales, UnitreeLocoController
 from ...registry import register_profile
 from ...runtime import load_torchscript_runner
 from .._common import ROBOJUDO_MODELS, checkpoint

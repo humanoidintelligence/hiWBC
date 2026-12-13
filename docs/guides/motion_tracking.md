@@ -105,7 +105,7 @@ print(meta["observation_names"])   # e.g. command,motion_anchor_ori_b,base_ang_v
 ```
 
 **29-DoF SDK order** (`supermimic`, `blinkmimic`): `SUPERMIMIC_JOINT_NAMES` in
-`hiwbc.controllers.supermimic`, the same as the Unitree SDK / MuJoCo order.
+`hiwbc.configs.supermimic.unitree_g1`, the same as the Unitree SDK / MuJoCo order.
 
 ## `asap_tracker`
 
@@ -116,7 +116,7 @@ ASAP checkpoints have the motion baked in. The controller only keeps a phase,
 import numpy as np
 import onnxruntime as ort
 from hiwbc import Reference, ReferenceKind, make_controller
-from hiwbc.controllers.asap import AsapObsScales
+from hiwbc.controllers.asap_tracker import AsapObsScales
 
 G1_23_DEFAULT = [-0.1, 0.0, 0.0, 0.3, -0.2, 0.0] * 2 + [0.0] * 11
 
@@ -505,18 +505,28 @@ while not player.done:
 Through the `wbc` layer, the same profile plays a hiRobot `MotionClip` sent as
 `MOTION_CLIP` ([robot guide](robot.md#3-commands)):
 
+[`examples/g1_blinkmimic.yaml`](../../examples/g1_blinkmimic.yaml):
+
 ```yaml
-# g1_blinkmimic.yaml
+# Your BlinkMimic checkpoint tracking hiRobot MotionClips on the free-standing MuJoCo G1.
+# Needs hiRobot's `sim` extra, hiWBC's `torch` extra (torch only reads the .pt; the
+# network runs in numpy) and a policy you trained with BlinkMimic.
+# Send it MOTION_CLIP actions: docs/guides/motion_tracking.md (BlinkMimic).
+#
+# As with every tracker, the clip's first frame should be near the robot's start
+# pose (hiRobot's standing G1).
 defaults: [robots/unitree_g1_mujoco_standing]
+
 layers:
   - type: wbc
-    profile: blinkmimic/unitree_g1   # checkpoint defaults to ~/.cache/hiwbc/blinkmimic/policy.pt
+    profile: blinkmimic/unitree_g1
+    checkpoint: ~/.cache/hiwbc/blinkmimic/policy.pt   # the policy you trained (this is the default)
 ```
 
 ```python
 from hirobot import Action, ControlMode, make_robot
 
-robot = make_robot("g1_blinkmimic.yaml")
+robot = make_robot("examples/g1_blinkmimic.yaml")
 robot.connect()
 play = Action(mode=ControlMode.MOTION_CLIP, motion=clip)
 robot.send_action(play)

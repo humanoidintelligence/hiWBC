@@ -19,8 +19,11 @@ Sibling repos (expected under `../`). hiWBC depends on hiRobot (types, `DofMap`,
   to hiRobot, never to hiWBC directly.
 
 hiWBC is a hiRobot plugin that registers a `wbc` layer (`plugin.py` → `hirobot.register_layer`, loaded through
-the `hirobot.drivers` entry point), with a flat `controllers/`, profiles in
-`configs/<controller>/<robot>.py`, and `references/` for motion clips. hiRobot holds no WBC
+the `hirobot.drivers` entry point), with `controllers/<name>/` (robot-agnostic
+code, one folder per controller, named as registered), everything bound to a robot in
+`configs/` (profiles `configs/<controller>/<robot>.py` and hiRobot robot configs
+`configs/robots/*.yaml`), `references/` for motion clips, and top-level `examples/` (not in
+the wheel) for configs and scripts tied to a site or your own checkpoint. hiRobot holds no WBC
 code: adding or removing a controller must not require changes in hiRobot.
 
 ## Commands
@@ -74,47 +77,48 @@ Core pieces:
   its `*_fn` callables (and SONIC's planner) are swapped for `RemoteFn`s calling
   `python -m hiwbc.serve`. Stateless server; JSON header + raw arrays, no pickle.
   `ForwardTimeout` → `WbcRobot` repeats the last target, damps after `max_missed_ticks`.
-- **`controllers/`** — the built-ins, registered on import:
+- **`controllers/`** — the built-ins, registered on import; each is
+  `controllers/<name>/controller_<name>.py`, with no robot's values in it:
   - `echo` — dependency-free stub, returns the default pose.
   - `unitree_loco`, `smooth_loco` — **velocity-command family**.
-  - `amo_loco` (`amo.py`) — velocity plus height / torso commands. Two models: an
+  - `amo_loco` (`amo_loco/`) — velocity plus height / torso commands. Two models: an
     adapter MLP whose output is part of the observation (`adapter_fn`), and a policy
     with a second input of 25 proprio frames. Observes 23 G1 joints, drives 15.
     `load_amo_runners` builds both from the released TorchScript files.
-  - `microduck_loco` (`microduck.py`) — Pollen Robotics' Microduck (not G1): the 61-D
+  - `microduck_loco` (`microduck_loco/`) — Pollen Robotics' Microduck (not G1): the 61-D
     observation of its daemon's `obs.rs`, unscaled; target = home + action. 14 joints
     (the mouth is not a policy joint). Profile `microduck_loco/pollen_microduck`.
-  - `beni_loco` (`beni.py`) — Mondo Robotics' Beni (not G1, simulation only): the 40-D
+  - `beni_loco` (`beni_loco/`) — Mondo Robotics' Beni (not G1, simulation only): the 40-D
     Open-Beni observation incl. the head gyro (`state.extra["head_angular_velocity"]`);
     a GRU (`load_onnx_runner(state=...)`) at 100 Hz. Wheels are velocity targets
     (`JointTarget.velocity` -> `Action.joint_velocity`). Profile `beni_loco/mondo_beni`;
     head_roll_joint is a direct joint (`direct_kp=[2.0]`, `direct_kd=[0.0]`).
-  - `engineai_loco` (`engineai.py`) — EngineAI PM01 / T800 (not G1): engineai_rl_lab's AMP
+  - `engineai_loco` (`engineai_loco/`) — EngineAI PM01 / T800 (not G1): engineai_rl_lab's AMP
     walk, the native SDK `RlLabRunner` layout: 1128-D, 15 frames per term, term-major,
     oldest first, command last. Profiles `engineai_loco/engineai_pm01`, `engineai_t800`;
     head joints are direct joints (PM01 `[50]`/`[0.3]`, T800 `[100, 100]`/`[1, 1]`).
-  - `roboparty_loco` (`roboparty.py`) — RoboParty's Roboto Origin (RPO, 23 joints) and
+  - `roboparty_loco` (`roboparty_loco/`) — RoboParty's Roboto Origin (RPO, 23 joints) and
     RP1 (28): robolab's policy observation, 3 or 10 frames stacked frame- or term-major;
     target = default + 0.25 a. Profiles `roboparty_loco/rpo` (`default`, `amp`) and
     `roboparty_loco/rp1` (`default`, `rough`). The ONNX are GPL-3.0: never commit them,
     and take no code from `roboparty_inference` (values from its configs only).
   - `asap_tracker`, and `twist`/`beyondmimic`/`protomotions`/`kungfubot` trackers
-    (`twist.py`, `beyondmimic.py`, `protomotions.py`, `kungfubot.py`, shared base in
-    `_tracker.py`) — **reference-motion-tracking family**.
-  - `sonic` (`sonic.py`, G1 values in `configs/sonic/unitree_g1.py`) — NVIDIA
+    (`twist_tracker/`, `beyondmimic_tracker/`, `protomotions_tracker/`,
+    `kungfubot_tracker/`, shared base in `_tracker.py`) — **reference-motion-tracking family**.
+  - `sonic` (`sonic/`, G1 values in `configs/sonic/unitree_g1.py`) — NVIDIA
     GEAR-SONIC, two models: encoder (reference → 64-d token) and decoder (token +
     10-tick proprio history → joint actions). Robot-agnostic: joint order, gains and
     lower-body / wrist indices come from a `SonicRobotConfig` (`SONIC_G1`). Accepts
     `LATENT` (token given, encoder skipped) or `MOTION_FRAMES` (`joint` / `teleop` /
-    `smpl` encoder modes; `joint` is the deployment's `g1`). With `sonic_planner.py`
+    `smpl` encoder modes; `joint` is the deployment's `g1`). With `sonic/planner_sonic.py`
     (port of the deployment's `localmotion_kplanner`, `planner_sonic.onnx`) it also
     accepts `VELOCITY`, optionally with VR 3-point hand targets.
-  - `supermimic` (`supermimic.py`) — unofficial SuperMimic reproduction, following
+  - `supermimic` (`supermimic/`) — unofficial SuperMimic reproduction, following
     `KyrieYoung926/supermimic_deploy`'s `controller.py`. Two inputs: a 930-d proprio
     history laid out **term-major** (all 10 `q - q0` frames, then all 10 `dq`, ...) and
     a 680-d goal (10 future 68-d frames from `goal_features`). Verified tick-for-tick
     against that repo in MuJoCo.
-  - `blinkmimic` (`blinkmimic.py`) — policies from BlinkMimic (`fuyichen0725/blinkmimic`,
+  - `blinkmimic` (`blinkmimic/`) — policies from BlinkMimic (`fuyichen0725/blinkmimic`,
     PyTorch) and XMimic (`nico-bohlinger/xmimic`, its JAX rewrite), which share one policy
     interface; not compatible with `supermimic`. Two inputs: a 990-d proprio history laid
     out **frame-major**, oldest first (10 × 99: `q - q0`, `dq`, ang vel, gravity, previous
@@ -164,10 +168,15 @@ joint order is IsaacLab. Quaternions in hiWBC are `[x, y, z, w]`; the deployment
 
 ## Status
 
-All 12 controllers have tests and have been run with their real checkpoints in MuJoCo:
+All 17 registered controllers have tests and have been run with their real checkpoints in
+MuJoCo. That count includes `manager_policy`, which is experimental and not yet in the user
+docs (mjlab exports, observation laid out from the ONNX metadata, checked against a locally
+trained G1 velocity policy). Reference points:
 the RoboJuDo family against RoboJuDo, `sonic` against a transliteration of NVIDIA's C++
 deployment, `supermimic` against supermimic_deploy, `blinkmimic` against XMimic and
-BlinkMimic (checkpoints trained locally; fp32 action within 1e-5). Every
+BlinkMimic (checkpoints trained locally; fp32 action within 1e-5). The non-G1 `*_loco`
+controllers follow their upstream observation code and walk in hiRobot's MuJoCo models
+(closed loop, not tick-for-tick parity). Every
 controller has a profile. `WbcRobot` runs them through hiRobot's `make_robot`; SONIC
 walks, goes to a pose and tracks hand targets in MuJoCo through it, also with remote
 inference. The RoboJuDo-deployed policies were tested on a real robot earlier (not
@@ -181,14 +190,17 @@ User docs: `README.md`, `CHANGELOG.md`, `docs/api.md`, `docs/supported_controlle
 `docs/architecture.md`, `docs/guides/` (getting started, locomotion, motion tracking, SONIC,
 `robot.md` for the `wbc` layer). Each has a Simplified Chinese
 version (`*.zh-CN.md`) that mirrors it heading for heading; change both together. Keep
-them in sync with the code when an argument, option or default changes. The only CLI is `python -m hiwbc.serve`.
+them in sync with the code when an argument, option or default changes. There are two CLIs:
+`python -m hiwbc.serve` (the remote forward service) and `python -m hiwbc.setup` (checks and
+installs what a profile or robot config needs: runtimes, pinned checkpoint downloads).
 
 ## Release
 
 Public releases are cleaned snapshots of `main`, committed one per version onto a local
 orphan `release` branch and pushed to `humanoidintelligence/hiWBC`; `main` itself is
-never pushed there. Published files (`README.md`, `CHANGELOG.md` (+ `.zh-CN`), `CONTRIBUTING.md`, `docs/`, `src/`, `tests/`,
-this file) hold no local paths, environment names or references to internal notes.
+never pushed there. Published files (`README.md`, `CHANGELOG.md` (+ `.zh-CN`), `CONTRIBUTING.md`, `docs/`,
+`examples/`, `src/`, `tests/`, `MANIFEST.in`, this file) hold no local paths, environment names or
+references to internal notes.
 
 ## Conventions
 

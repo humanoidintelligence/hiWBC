@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from ...controllers.twist import TwistTrackerController
+from ...controllers.twist_tracker import TwistTrackerController
 from ...registry import register_profile
 from ...runtime import load_torchscript_runner
-from .._common import ROBOJUDO_MODELS, checkpoint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info
 
 JOINT_NAMES = (
     "left_hip_pitch", "left_hip_roll", "left_hip_yaw", "left_knee",
@@ -53,4 +53,5 @@ register_profile(
     variants={"default": DEFAULT},
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "device": "cpu"},
     description="TWIST general motion tracker on the G1 (23 joints)",
+    info=lambda v, o: files_info(o["checkpoint_dir"], v["checkpoint"]),
 )

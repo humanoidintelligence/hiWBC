@@ -8,9 +8,9 @@ height and torso yaw / pitch / roll); see docs/guides/locomotion.md.
 
 from __future__ import annotations
 
-from ...controllers.amo import AmoLocoController, load_amo_runners
+from ...controllers.amo_loco import AmoLocoController, load_amo_runners
 from ...registry import register_profile
-from .._common import ROBOJUDO_MODELS, checkpoint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info
 
 DRIVEN = (
     "left_hip_pitch", "left_hip_roll", "left_hip_yaw", "left_knee",
@@ -54,4 +54,5 @@ register_profile(
     variants={"default": DEFAULT},
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "device": "cpu"},
     description="AMO on the G1: velocity + height / torso orientation (legs and waist)",
+    info=lambda v, o: files_info(o["checkpoint_dir"], *v["files"]),
 )

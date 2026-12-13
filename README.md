@@ -30,8 +30,9 @@
 
 - [Introduction](#introduction)
 - [Architecture](#architecture)
-- [Repository structure](#repository-structure)
+- [Unified Interface](#unified-interface)
 - [Supported controllers](#supported-controllers)
+- [Repository structure](#repository-structure)
 - [Quick start](#quick-start)
 - [Next steps](#next-steps)
 - [Contact](#contact)
@@ -58,19 +59,18 @@ so the layers above never deal with balance or the vendor control loop.
   or VR teleoperation, or a motion latent from a VLA
   ([hiVLA](https://github.com/humanoidintelligence/hiVLA)) use the same
   contract.
-- **A hiRobot layer**: add `layers: [{type: wbc, profile: sonic/unitree_g1}]` to a
-  [hiRobot](https://github.com/humanoidintelligence/hiRobot) config and the robot
-  takes base velocities, walk-to-pose goals, hand poses and motion clips instead
-  of joint targets. It stands still when commands stop and damps on any fault.
+- **A hiRobot layer**: with a `wbc` layer in its
+  [hiRobot](https://github.com/humanoidintelligence/hiRobot) config, a robot takes
+  base velocities, walk-to-pose goals, hand poses and motion clips instead of joint
+  targets. It stands still when commands stop and damps on any fault.
 - **Checked against the original deployments**: each controller reproduces the
   observation its policy was trained with, compared tick for tick in MuJoCo with
   RoboJuDo, NVIDIA's C++ SONIC deployment or the policy's own code.
 - **Detailed docs**: a guide per controller family covers checkpoint loading,
   joint order, trained values, gains, first power-on and common pitfalls.
-- **Decoupled by design**: one file per controller, one profile per
-  `<controller>/<robot>` for the trained values, and an injected model forward,
-  so tests need no weights and a new controller needs no change to the layer or
-  to hiRobot.
+- **Decoupled by design**: one folder per controller, one profile per
+  `<controller>/<robot>` and an injected model forward, so tests need no weights
+  and a new controller changes neither the layer nor hiRobot.
 
 > [!WARNING]
 > **Status — early development.** APIs are unstable and subject to change.
@@ -78,19 +78,14 @@ so the layers above never deal with balance or the vendor control loop.
 > **Safety on real robots.** A robot under software control can injure people and
 > damage itself. Read this repository carefully before running it on hardware,
 > and hiRobot's [setup guide](https://github.com/humanoidintelligence/hiRobot/tree/main/docs/setup)
-> for your robot. Real-robot testing so far covers the policies
-> [RoboJuDo](https://github.com/HansZ8/RoboJuDo) deploys (`unitree_loco`, `smooth_loco`,
-> `amo_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `kungfubot_tracker`,
-> `protomotions_tracker`): we tested them on a real robot earlier, and for this release
-> compared each hiWBC controller with RoboJuDo tick for tick in MuJoCo. This release
-> itself, including `sonic`, `supermimic`, `blinkmimic`, `microduck_loco`, `beni_loco`, `engineai_loco`, `roboparty_loco` and the `wbc` layer, has
-> been run in simulation only.
+> for your robot. This release has run in simulation only; only the policies
+> [RoboJuDo](https://github.com/HansZ8/RoboJuDo) deploys have run on a real robot,
+> earlier and through RoboJuDo ([Supported controllers](#supported-controllers)).
 > Debug in simulation until it works, then move to the real robot step by step:
 > read-only first, then the robot hung on a gantry at low gains, with an e-stop
-> within reach and nobody inside the robot's reach. On hardware the `wbc` layer
-> ramps to the controller's default pose before handing over, holds a stand when
-> commands stop, and damps on faults ([guide](docs/guides/robot.md)); none of that
-> replaces the gantry and the e-stop.
+> within reach and nobody inside the robot's reach. The `wbc` layer's start ramp,
+> stand on timeout and damping on faults ([guide](docs/guides/robot.md)) do not
+> replace the gantry and the e-stop.
 
 ## Architecture
 
@@ -98,9 +93,37 @@ so the layers above never deal with balance or the vendor control loop.
 
 A controller computes `(state, reference) -> joint targets` and owns no hardware.
 `WbcRobot`, the `wbc` layer hiWBC registers with hiRobot, runs it every tick on
-the robot underneath and sends the targets through hiRobot's safety gate. To a
-caller it is just another hiRobot `Robot` with more action modes. See
+the robot underneath and sends the targets through hiRobot's safety gate. See
 [Architecture](docs/architecture.md) for the core concepts.
+
+## Unified Interface
+
+The layer above sees a robot with a `wbc` layer as a plain hiRobot `Robot`: it
+sends high-level commands and never touches joint targets or policy inputs.
+Switching robots changes only the config name.
+
+| Piece | What it is |
+| --- | --- |
+| `make_robot("<config>")` (hiRobot) | Opens a robot whose config has a `wbc` layer: a shipped one (`hiwbc.robot_configs()`: `g1_sonic`, `g1_unitree_loco`, `engineai_pm01_loco`, ...) or yours with `layers: [{type: wbc, profile: <controller>/<robot>}]` |
+| [`WbcRobot(inner, profile)`](docs/api.md#wbcrobot-the-hirobot-layer) | The `wbc` layer around any hiRobot robot; `action_modes`, `base_velocity_limits`, `direct_joints`, `send_action`, `hold`, `get_status`, `reset` |
+| [Commands](docs/guides/robot.md#3-commands) (`Action.mode`) | `BASE_VELOCITY` (`base_velocity` `[vx, vy, wz]`), `BASE_POSE` (`base_target` `[x, y, yaw]`), `CARTESIAN` (`ee_targets` hand poses), `MOTION_LATENT` (`latent`), `MOTION_CLIP` (`motion`, a `MotionClip`); `action_modes` lists what the controller takes |
+| Layer skills | `list_layer_skills()`, `run_layer_skill(name)`, `stop_layer_skill()`: `stand` and the motions baked into a checkpoint |
+| [`hiwbc.load("<controller>/<robot>")`](docs/api.md#profiles), `profile_info` | Builds a controller with its trained values and checkpoint; `profile_info` describes it without loading |
+| [`Controller.step(state, reference)`](docs/api.md#controller) | The contract under the layer: `ControllerState`, `Reference` → `JointTarget` |
+| [`python -m hiwbc.serve`](docs/guides/robot.md#8-remote-inference) | Runs the model forward on a workstation (`runtime: remote`) |
+
+## Supported controllers
+
+| Robots | Controllers (shipped config: `vx` / `vy` / `wz` range) | Verified |
+| --- | --- | --- |
+| Unitree G1 | `sonic` (`g1_sonic`: -0.8..1.0 / -0.5..0.5 / -1.0..1.0), `unitree_loco` (`g1_unitree_loco`: the same, normalized), `smooth_loco`, `amo_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`, `kungfubot_tracker`, `supermimic`, `blinkmimic` / `xmimic` | sim; real for the RoboJuDo ones |
+| Other humanoids | `engineai_loco`: PM01 (`engineai_pm01_loco`: 0.4..0.8 / 0 / -0.5..0.5), T800 (`engineai_t800_loco`: 0..0.8 / 0 / -0.5..0.5); `roboparty_loco`: Roboto Origin (`roboparty_rpo_loco`: -0.3..0.6 / -0.3..0.3 / -0.8..0.8), RP1 (`roboparty_rp1_loco`: -0.3..0.5 / -0.3..0.3 / -0.8..0.8) | sim |
+| Small and wheeled robots | `beni_loco`: Mondo Beni (`mondo_beni_loco`: -1.5..1.5 / 0 / -3.0..3.0); `microduck_loco`: Pollen Microduck (no config or range; wrap `pollen_microduck_mujoco`) | sim |
+
+Ranges (m/s, rad/s) are each profile's `velocity_limits`; "real for the RoboJuDo
+ones" means `unitree_loco`, `smooth_loco`, `amo_loco` and the five `*_tracker`s ran
+on a real G1 earlier, through RoboJuDo rather than hiWBC. Policies, observations and
+references: [Supported controllers](docs/supported_controllers.md).
 
 ## Repository structure
 
@@ -119,29 +142,21 @@ hiWBC/
 │   ├── remote.py            # remote model forward: RemoteFn, make_remote, wire format
 │   ├── serve.py             # python -m hiwbc.serve: the forward service
 │   ├── math_utils.py        # quaternion / projected-gravity helpers (pure numpy)
-│   ├── configs/             # one profile per <controller>/<robot>: trained values + checkpoint loading
-│   │   └── sonic/unitree_g1.py  # e.g. SONIC_G1 (joint order / gains / action scale) + obs layouts
 │   ├── references/          # ClipPlayer: MotionClip -> per-tick reference (resample, heading, windows)
-│   └── controllers/         # flat: one controller per file
-│       ├── echo.py          # dependency-free stub: holds the default pose
-│       ├── engineai.py      # engineai_loco: EngineAI PM01 / T800 (1128-D AMP walk, 15-frame history)
-│       ├── unitree.py       # unitree_loco: velocity-command locomotion
-│       ├── smooth.py        # smooth_loco: velocity-command locomotion with history
-│       ├── amo.py           # amo_loco: velocity + height / torso commands (AMO)
-│       ├── microduck.py     # microduck_loco: Pollen's Microduck (61-D obs.rs layout)
-│       ├── beni.py          # beni_loco: Mondo's Beni (40-D Open-Beni layout, GRU)
-│       ├── roboparty.py     # roboparty_loco: RoboParty RPO / RP1 (robolab obs, stacked)
-│       ├── asap.py          # asap_tracker: phase-driven motion tracking
-│       ├── _tracker.py      # shared base of the four trackers below
-│       ├── twist.py         # twist_tracker
-│       ├── beyondmimic.py   # beyondmimic_tracker
-│       ├── protomotions.py  # protomotions_tracker
-│       ├── kungfubot.py     # kungfubot_tracker
-│       ├── supermimic.py    # supermimic: SuperMimic tracker (unofficial reproduction)
-│       ├── blinkmimic.py    # blinkmimic: BlinkMimic / XMimic tracker
-│       ├── sonic.py         # sonic: SONIC encoder → motion token → decoder (robot-agnostic)
-│       └── sonic_planner.py # SONIC's locomotion planner: velocity command -> reference motion
+│   ├── controllers/         # robot-agnostic code, one folder per controller (its registered name)
+│   │   ├── _tracker.py      # shared base of the four *_tracker controllers
+│   │   ├── echo/            # dependency-free stub: holds the default pose
+│   │   ├── unitree_loco/    # controller_unitree_loco.py: velocity-command locomotion
+│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/
+│   │   ├── asap_tracker/  twist_tracker/  beyondmimic_tracker/  protomotions_tracker/  kungfubot_tracker/
+│   │   ├── supermimic/  blinkmimic/  manager_policy/   # manager_policy: experimental, undocumented
+│   │   └── sonic/           # controller_sonic.py (encoder → token → decoder) + planner_sonic.py
+│   └── configs/             # everything bound to a robot, shipped with the package
+│       ├── <controller>/<robot>.py  # profiles: trained values + checkpoint loading (hiwbc.load)
+│       │                    #   e.g. sonic/unitree_g1.py: SONIC_G1 (joint order / gains / action scale)
+│       └── robots/*.yaml    # hiRobot configs with a wbc layer (hiwbc.robot_configs(), make_robot("g1_sonic"))
 ├── tests/                   # pytest suite; policies are stubbed, no GPU or weights needed
+├── examples/                # programs and robot configs to copy from (not in the installed package)
 ├── docs/
 │   ├── supported_controllers.md  # each controller: policy, observation, reference
 │   ├── architecture.md      # the stack, core concepts and this tree
@@ -153,31 +168,19 @@ hiWBC/
 
 </details>
 
-## Supported controllers
-
-Velocity-command locomotion (`unitree_loco`, `smooth_loco`, `amo_loco`, and
-`microduck_loco` for Pollen Robotics' Microduck, `beni_loco` for Mondo Robotics' Beni in simulation, `engineai_loco` for EngineAI's PM01 and T800, `roboparty_loco` for RoboParty's
-Roboto Origin and RP1),
-reference-motion tracking (`asap_tracker`, `twist_tracker`, `beyondmimic_tracker`,
-`protomotions_tracker`, `kungfubot_tracker`, `supermimic`, `blinkmimic` with its
-`xmimic` variant) and the SONIC motion-token model (`sonic`). The policies, their
-observations and references are listed in
-[Supported controllers](docs/supported_controllers.md).
-
 ## Quick start
 
-The core depends on numpy and hiRobot; install hiRobot first if pip cannot find
-it. Extras add what a checkpoint needs:
+**Setup.** The core needs numpy and hiRobot (install hiRobot first if pip cannot
+find it); extras add what a checkpoint needs:
 
 ```bash
 git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .                 # core: contract + controllers
-# extras: torch (TorchScript checkpoints) · onnx (ONNX checkpoints, e.g. SONIC) · dev (pytest, ruff)
-python -m pytest                 # policies are stubbed; no GPU or weights needed
+pip install -e .                 # extras: torch (TorchScript) · onnx (ONNX, e.g. SONIC) · dev (pytest, ruff)
+python -m hiwbc.setup g1_sonic   # runtime + checkpoints from upstream; asks first (--yes skips); --check, --dry-run, --json
 ```
 
-**Step a controller.** A controller is a pure step, so it runs without a robot.
-With a stub forward function (no weights):
+**Step a controller.** A controller is a pure step, so it runs without a robot,
+here with a stub forward function instead of weights:
 
 ```python
 import numpy as np
@@ -199,8 +202,8 @@ target = ctrl.step(state, Reference(kind=ReferenceKind.VELOCITY, value=np.array(
 target.position  # (12,) PD position target
 ```
 
-With the checkpoints on disk, a profile builds the controller with the values
-the policy was trained with and loads its checkpoint:
+With the checkpoints on disk, a profile builds the controller with its trained
+values and checkpoint:
 
 ```python
 import hiwbc
@@ -226,23 +229,25 @@ robot.hold()              # stand still
 robot.disconnect()
 ```
 
-The G1 walks about 1.5 m forward in 5 s, then stands still. On a real robot the
-layer runs its own control thread, and the robot stands still 0.5 s after the
-last command. The same `layers:` entry goes into a real robot's hiRobot config.
+The G1 walks about 1.5 m forward in 5 s, then stands still. With another config
+name the same loop walks another robot (`g1_unitree_loco`, `engineai_t800_loco`,
+`mondo_beni_loco`, ...); check `robot.base_velocity_limits` for its range. On a
+real robot the layer runs its own control thread and stands still 0.5 s after the
+last command.
+
+These snippets, plus a remote-inference config and a BlinkMimic config, are runnable
+files in [`examples/`](examples/README.md).
 
 **Watch it in a browser.** [hiApp](https://github.com/humanoidintelligence/hiApp),
 the web UI of the hi stack, shows a robot with a `wbc` layer and walks it from the
-keyboard or the arrow pad. It is for watching and debugging; its commands go through
-the same lease and safety gate as your own code. Install it in the environment
-that has hiWBC:
+keyboard; its commands go through the same lease and safety gate as your code.
+Install it in the environment that has hiWBC (its README covers remote access):
 
 ```bash
 git clone https://github.com/humanoidintelligence/hiApp.git && cd hiApp
 pip install -e '.[camera]'
 hiapp --config g1_sonic                # opens http://127.0.0.1:8600/
 ```
-
-hiApp's README covers the interface and access from the local network or the internet.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/hiapp/overview-en-dark.png"><img src="assets/hiapp/overview-en-light.png" alt="hiApp home page on the simulated G1 with SONIC: 3D model, base attitude and joints, head camera, walk controls"></picture>
 
@@ -299,7 +304,7 @@ follows the policy code of [BlinkMimic](https://github.com/fuyichen0725/blinkmim
 and Locomotion in Under a Minute", [arXiv:2611.20452](https://arxiv.org/abs/2611.20452)).
 Neither publishes weights, and policies trained on LAFAN1 (CC BY-NC-ND 4.0) are for
 non-commercial use only. The policies themselves come
-from the projects linked in [Supported controllers](#supported-controllers).
+from the projects linked in [Supported controllers](docs/supported_controllers.md).
 
 ## License
 

@@ -90,7 +90,7 @@ action_scale = floats("action_scale")
 print(meta["observation_names"])   # 例如 command,motion_anchor_ori_b,base_ang_vel,...
 ```
 
-**29 自由度 SDK 顺序**（`supermimic`、`blinkmimic`）：`hiwbc.controllers.supermimic` 中的
+**29 自由度 SDK 顺序**（`supermimic`、`blinkmimic`）：`hiwbc.configs.supermimic.unitree_g1` 中的
 `SUPERMIMIC_JOINT_NAMES`，与 Unitree SDK / MuJoCo 顺序相同。
 
 ## `asap_tracker`
@@ -102,7 +102,7 @@ ASAP checkpoint 已把动作训练在里面。控制器只维护一个相位 `t 
 import numpy as np
 import onnxruntime as ort
 from hiwbc import Reference, ReferenceKind, make_controller
-from hiwbc.controllers.asap import AsapObsScales
+from hiwbc.controllers.asap_tracker import AsapObsScales
 
 G1_23_DEFAULT = [-0.1, 0.0, 0.0, 0.3, -0.2, 0.0] * 2 + [0.0] * 11
 
@@ -454,18 +454,27 @@ while not player.done:
 通过 `wbc` layer，同一个 profile 播放以 `MOTION_CLIP` 发送的 hiRobot `MotionClip`
 （[机器人指南](robot.zh-CN.md#3-命令)）：
 
+[`examples/g1_blinkmimic.yaml`](../../examples/g1_blinkmimic.yaml)：
+
 ```yaml
-# g1_blinkmimic.yaml
+# 你的 BlinkMimic checkpoint 在站立的 MuJoCo G1 上跟踪 hiRobot MotionClip。
+# 需要 hiRobot 的 `sim` extra、hiWBC 的 `torch` extra（torch 只用来读 .pt，网络在 numpy 里跑），
+# 以及一个你用 BlinkMimic 训出的 policy。
+# 用 MOTION_CLIP action 给它发片段：见 docs/guides/motion_tracking.md 的 BlinkMimic 一节。
+#
+# 和所有 tracker 一样，片段的第 0 帧要接近机器人的起始姿态（hiRobot 的站立 G1）。
 defaults: [robots/unitree_g1_mujoco_standing]
+
 layers:
   - type: wbc
-    profile: blinkmimic/unitree_g1   # checkpoint 默认为 ~/.cache/hiwbc/blinkmimic/policy.pt
+    profile: blinkmimic/unitree_g1
+    checkpoint: ~/.cache/hiwbc/blinkmimic/policy.pt   # 你训的 policy（这个就是默认值）
 ```
 
 ```python
 from hirobot import Action, ControlMode, make_robot
 
-robot = make_robot("g1_blinkmimic.yaml")
+robot = make_robot("examples/g1_blinkmimic.yaml")
 robot.connect()
 play = Action(mode=ControlMode.MOTION_CLIP, motion=clip)
 robot.send_action(play)

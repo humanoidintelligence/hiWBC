@@ -7,10 +7,10 @@ see docs/guides/locomotion.md. RoboJuDo ships this checkpoint as a test model.
 
 from __future__ import annotations
 
-from ...controllers.smooth import SmoothLocoController, SmoothObsScales
+from ...controllers.smooth_loco import SmoothLocoController, SmoothObsScales
 from ...registry import register_profile
 from ...runtime import load_torchscript_runner
-from .._common import ROBOJUDO_MODELS, checkpoint
+from .._common import ROBOJUDO_MODELS, checkpoint, files_info
 
 JOINT_NAMES = (
     "left_hip_pitch", "left_hip_roll", "left_hip_yaw", "left_knee",
@@ -53,4 +53,5 @@ register_profile(
     variants={"default": DEFAULT},
     default_options={"checkpoint_dir": ROBOJUDO_MODELS, "device": "cpu"},
     description="Smooth Humanoid Locomotion on the G1 (21 joints; test checkpoint)",
+    info=lambda v, o: files_info(o["checkpoint_dir"], v["checkpoint"]),
 )

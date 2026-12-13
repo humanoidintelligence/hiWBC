@@ -16,7 +16,7 @@ import pytest
 from hiwbc import ControllerState, Reference, ReferenceKind, available_controllers, make_controller
 from hiwbc.configs.engineai_loco import engineai_pm01, engineai_t800
 from hiwbc.configs.engineai_loco._common import ENGINEAI_MODELS
-from hiwbc.controllers.engineai import EngineAILocoController
+from hiwbc.controllers.engineai_loco import EngineAILocoController
 from hiwbc.runtime import load_onnx_runner
 
 MODELS = Path(ENGINEAI_MODELS).expanduser()
