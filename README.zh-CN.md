@@ -8,7 +8,7 @@
 
 [English](./README.md) | **简体中文** · **文档：** [支持的控制器](docs/supported_controllers.zh-CN.md) · [指南](docs/guides/README.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md)
 
-**配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiApp](https://github.com/humanoidintelligence/hiApp)
+**配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiUI](https://github.com/humanoidintelligence/hiUI)
 
 <!-- controller-gallery:start -->
 
@@ -143,7 +143,7 @@ hiWBC/
 │   ├── architecture.md      # 整体结构、核心概念和这棵目录树
 │   ├── guides/              # 分步指南，附完整示例，按控制器类别划分
 │   └── api.md               # 公开 API 参考（中文：api.zh-CN.md）
-├── assets/                  # README 和文档的图片；controllers/：GIF，hiapp/：截图
+├── assets/                  # README 和文档的图片；controllers/：GIF，hiui/：截图
 └── CHANGELOG.md             # 每个版本的变化（中文：CHANGELOG.zh-CN.md）
 ```
 
@@ -212,16 +212,16 @@ G1 在 5 秒内向前走约 1.5 m，然后站住。换一个配置名，同样�
 
 上面这些片段，以及远程推理配置和 BlinkMimic 配置，在 [`examples/`](examples/README.zh-CN.md) 里有可以直接运行的文件。
 
-**在浏览器里查看。** hi 栈的网页界面 [hiApp](https://github.com/humanoidintelligence/hiApp) 能显示带 `wbc` layer
-的机器人，并用键盘让它行走；它的命令和你自己的代码一样经过命令租约和安全门。装在已经有 hiWBC 的环境里（远程访问见 hiApp 的 README）：
+**在浏览器里查看。** hi 栈的网页界面 [hiUI](https://github.com/humanoidintelligence/hiUI) 能显示带 `wbc` layer
+的机器人，并用键盘让它行走；它的命令和你自己的代码一样经过命令租约和安全门。装在已经有 hiWBC 的环境里（远程访问见 hiUI 的 README）：
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiApp.git && cd hiApp
+git clone https://github.com/humanoidintelligence/hiUI.git && cd hiUI
 pip install -e '.[camera]'
-hiapp --config g1_sonic                # 打开 http://127.0.0.1:8600/
+hiui --config g1_sonic                # 打开 http://127.0.0.1:8600/
 ```
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/hiapp/overview-zh-dark.png"><img src="assets/hiapp/overview-zh-light.png" alt="hiApp 首页，仿真 G1 运行 SONIC：3D 模型、基座姿态和关节、头部相机、行走控件"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/hiui/overview-zh-dark.png"><img src="assets/hiui/overview-zh-light.png" alt="hiUI 首页，仿真 G1 运行 SONIC：3D 模型、基座姿态和关节、头部相机、行走控件"></picture>
 
 ## 下一步
 

@@ -8,7 +8,7 @@
 
 **English** | [简体中文](./README.zh-CN.md) · **Docs:** [Supported controllers](docs/supported_controllers.md) · [Guides](docs/guides/README.md) · [Architecture](docs/architecture.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**Companions:** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiApp](https://github.com/humanoidintelligence/hiApp)
+**Companions:** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiUI](https://github.com/humanoidintelligence/hiUI)
 
 <!-- controller-gallery:start -->
 
@@ -162,7 +162,7 @@ hiWBC/
 │   ├── architecture.md      # the stack, core concepts and this tree
 │   ├── guides/              # step-by-step guides with full examples, per controller family
 │   └── api.md               # public API reference (api.zh-CN.md: Chinese)
-├── assets/                  # README and docs images; controllers/: GIFs, hiapp/: screenshots
+├── assets/                  # README and docs images; controllers/: GIFs, hiui/: screenshots
 └── CHANGELOG.md             # changes in each release (CHANGELOG.zh-CN.md: Chinese)
 ```
 
@@ -238,18 +238,18 @@ last command.
 These snippets, plus a remote-inference config and a BlinkMimic config, are runnable
 files in [`examples/`](examples/README.md).
 
-**Watch it in a browser.** [hiApp](https://github.com/humanoidintelligence/hiApp),
+**Watch it in a browser.** [hiUI](https://github.com/humanoidintelligence/hiUI),
 the web UI of the hi stack, shows a robot with a `wbc` layer and walks it from the
 keyboard; its commands go through the same lease and safety gate as your code.
 Install it in the environment that has hiWBC (its README covers remote access):
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiApp.git && cd hiApp
+git clone https://github.com/humanoidintelligence/hiUI.git && cd hiUI
 pip install -e '.[camera]'
-hiapp --config g1_sonic                # opens http://127.0.0.1:8600/
+hiui --config g1_sonic                # opens http://127.0.0.1:8600/
 ```
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/hiapp/overview-en-dark.png"><img src="assets/hiapp/overview-en-light.png" alt="hiApp home page on the simulated G1 with SONIC: 3D model, base attitude and joints, head camera, walk controls"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/hiui/overview-en-dark.png"><img src="assets/hiui/overview-en-light.png" alt="hiUI home page on the simulated G1 with SONIC: 3D model, base attitude and joints, head camera, walk controls"></picture>
 
 ## Next steps
 

@@ -66,7 +66,7 @@ hiWBC/
 │   ├── architecture.md      # 整体结构、核心概念和这棵目录树
 │   ├── guides/              # 分步指南，附完整示例，按控制器类别划分
 │   └── api.md               # 公开 API 参考（中文：api.zh-CN.md）
-├── assets/                  # README 和文档的图片；controllers/：GIF，hiapp/：截图
+├── assets/                  # README 和文档的图片；controllers/：GIF，hiui/：截图
 └── CHANGELOG.md             # 每个版本的变化（中文：CHANGELOG.zh-CN.md）
 ```
 

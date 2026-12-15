@@ -71,7 +71,7 @@ hiWBC/
 │   ├── architecture.md      # the stack, core concepts and this tree
 │   ├── guides/              # step-by-step guides with full examples, per controller family
 │   └── api.md               # public API reference (api.zh-CN.md: Chinese)
-├── assets/                  # README and docs images; controllers/: GIFs, hiapp/: screenshots
+├── assets/                  # README and docs images; controllers/: GIFs, hiui/: screenshots
 └── CHANGELOG.md             # changes in each release (CHANGELOG.zh-CN.md: Chinese)
 ```
 

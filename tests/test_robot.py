@@ -207,7 +207,7 @@ def test_robot_configs_are_shipped_and_load():
         layers = load_config(str(path))["layers"]
         assert [entry["type"] for entry in layers] == ["wbc"], name
         assert hiwbc.get_profile(layers[0]["profile"])
-    # one loco config per non-G1 robot hiApp drives with BASE_VELOCITY
+    # one loco config per non-G1 robot hiUI drives with BASE_VELOCITY
     assert {"mondo_beni_loco", "engineai_pm01_loco", "engineai_t800_loco",
             "roboparty_rpo_loco", "roboparty_rp1_loco"} <= set(configs)
 
