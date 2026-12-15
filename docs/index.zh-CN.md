@@ -29,11 +29,11 @@ hiWBC 是人形机器人的**全身控制**层。它接收一条高层命令（�
 
 ## 安装
 
-核心依赖 numpy 和 hiRobot（如果 pip 找不到 hiRobot，先安装它）；extras 补上 checkpoint 需要的依赖：
+核心依赖 numpy 和 hiRobot（pip 会从 PyPI 装上 hiRobot）；extras 补上 checkpoint 需要的依赖：
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .                 # extras：torch（TorchScript）· onnx（ONNX，例如 SONIC）· dev（pytest、ruff）
+pip install hiwbc               # extras：torch（TorchScript）· onnx（ONNX，例如 SONIC），如 pip install 'hiwbc[onnx]'
+# 从源码装：git clone https://github.com/humanoidintelligence/hiWBC.git && pip install -e './hiWBC[onnx]'
 python -m hiwbc.setup g1_sonic   # 从上游装运行时、下载 checkpoint；先询问（--yes 不问）；--check、--dry-run、--json
 ```
 

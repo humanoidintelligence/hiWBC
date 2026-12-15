@@ -6,7 +6,7 @@
 
 [OpenMOSS](https://openmoss.ai) / [上海创智学院](https://www.sii.edu.cn/) / [复旦大学](https://www.fudan.edu.cn/)
 
-[English](./README.md) | **简体中文** · **文档：** [支持的控制器](docs/supported_controllers.zh-CN.md) · [指南](docs/guides/README.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md)
+[English](./README.md) | **简体中文** · **文档：** [支持的控制器](docs/supported_controllers.zh-CN.md) · [指南](docs/guides/README.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md) · [PyPI](https://pypi.org/project/hiwbc/)
 
 **配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiUI](https://github.com/humanoidintelligence/hiUI)
 
@@ -151,11 +151,11 @@ hiWBC/
 
 ## 快速开始
 
-**安装。** 核心依赖 numpy 和 hiRobot（如果 pip 找不到 hiRobot，先安装它）；extras 补上 checkpoint 需要的依赖：
+**安装。** 核心依赖 numpy 和 hiRobot（pip 会从 PyPI 装上 hiRobot）；extras 补上 checkpoint 需要的依赖：
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .                 # extras：torch（TorchScript）· onnx（ONNX，例如 SONIC）· dev（pytest、ruff）
+pip install hiwbc               # extras：torch（TorchScript）· onnx（ONNX，例如 SONIC），如 pip install 'hiwbc[onnx]'
+# 从源码装：git clone https://github.com/humanoidintelligence/hiWBC.git && pip install -e './hiWBC[onnx]'
 python -m hiwbc.setup g1_sonic   # 从上游装运行时、下载 checkpoint；先询问（--yes 不问）；--check、--dry-run、--json
 ```
 

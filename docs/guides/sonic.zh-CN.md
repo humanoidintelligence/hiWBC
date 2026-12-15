@@ -20,7 +20,7 @@ hiWBC 不附带 SONIC 权重。请从 [nvidia/GEAR-SONIC](https://huggingface.co
 下载（NVIDIA Open Model License）：
 
 ```bash
-pip install -e '.[onnx]' huggingface_hub
+pip install 'hiwbc[onnx]' huggingface_hub
 huggingface-cli download nvidia/GEAR-SONIC --local-dir ~/.cache/hiwbc/sonic
 ```
 

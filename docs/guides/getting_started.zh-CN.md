@@ -10,10 +10,16 @@
 ## 1. 安装
 
 ```bash
+pip install hiwbc           # 核心：numpy + hiRobot（控制器只导入 numpy）
+pip install 'hiwbc[torch]'  # TorchScript checkpoint（.pt）
+pip install 'hiwbc[onnx]'   # ONNX checkpoint（.onnx）
+```
+
+要跑测试，从源码装：
+
+```bash
 git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .            # 核心：numpy + hiRobot（控制器只导入 numpy）
-pip install -e '.[torch]'   # TorchScript checkpoint（.pt）
-pip install -e '.[onnx]'    # ONNX checkpoint（.onnx）
+pip install -e '.[dev]'
 python -m pytest            # 使用桩模型，不需要 GPU 或权重
 ```
 

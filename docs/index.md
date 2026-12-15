@@ -42,12 +42,12 @@ so the layers above never deal with balance or the vendor control loop.
 
 ## Install
 
-The core needs numpy and hiRobot (install hiRobot first if pip cannot find it);
+The core needs numpy and hiRobot (pip installs hiRobot from PyPI);
 extras add what a checkpoint needs:
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .                 # extras: torch (TorchScript) · onnx (ONNX, e.g. SONIC) · dev (pytest, ruff)
+pip install hiwbc               # extras: torch (TorchScript) · onnx (ONNX, e.g. SONIC), e.g. pip install 'hiwbc[onnx]'
+# from source: git clone https://github.com/humanoidintelligence/hiWBC.git && pip install -e './hiWBC[onnx]'
 python -m hiwbc.setup g1_sonic   # runtime + checkpoints from upstream; asks first (--yes skips); --check, --dry-run, --json
 ```
 

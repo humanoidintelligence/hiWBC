@@ -24,7 +24,7 @@ hiWBC ships no SONIC weights. Download them from
 License):
 
 ```bash
-pip install -e '.[onnx]' huggingface_hub
+pip install 'hiwbc[onnx]' huggingface_hub
 huggingface-cli download nvidia/GEAR-SONIC --local-dir ~/.cache/hiwbc/sonic
 ```
 

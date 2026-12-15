@@ -6,7 +6,7 @@
 
 [OpenMOSS Group](https://openmoss.ai) / [Shanghai Innovation Institute](https://www.sii.edu.cn/) / [Fudan University](https://www.fudan.edu.cn/en/)
 
-**English** | [简体中文](./README.zh-CN.md) · **Docs:** [Supported controllers](docs/supported_controllers.md) · [Guides](docs/guides/README.md) · [Architecture](docs/architecture.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+**English** | [简体中文](./README.zh-CN.md) · **Docs:** [Supported controllers](docs/supported_controllers.md) · [Guides](docs/guides/README.md) · [Architecture](docs/architecture.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [PyPI](https://pypi.org/project/hiwbc/)
 
 **Companions:** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiUI](https://github.com/humanoidintelligence/hiUI)
 
@@ -170,12 +170,12 @@ hiWBC/
 
 ## Quick start
 
-**Setup.** The core needs numpy and hiRobot (install hiRobot first if pip cannot
-find it); extras add what a checkpoint needs:
+**Setup.** The core needs numpy and hiRobot (pip installs it from
+PyPI); extras add what a checkpoint needs:
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .                 # extras: torch (TorchScript) · onnx (ONNX, e.g. SONIC) · dev (pytest, ruff)
+pip install hiwbc               # extras: torch (TorchScript) · onnx (ONNX, e.g. SONIC), e.g. pip install 'hiwbc[onnx]'
+# from source: git clone https://github.com/humanoidintelligence/hiWBC.git && pip install -e './hiWBC[onnx]'
 python -m hiwbc.setup g1_sonic   # runtime + checkpoints from upstream; asks first (--yes skips); --check, --dry-run, --json
 ```
 

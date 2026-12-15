@@ -13,10 +13,16 @@ hiRobot run the loop instead of writing it yourself, see
 ## 1. Install
 
 ```bash
+pip install hiwbc           # core: numpy + hiRobot (the controllers import only numpy)
+pip install 'hiwbc[torch]'  # TorchScript checkpoints (.pt)
+pip install 'hiwbc[onnx]'   # ONNX checkpoints (.onnx)
+```
+
+To run the tests, install from source:
+
+```bash
 git clone https://github.com/humanoidintelligence/hiWBC.git && cd hiWBC
-pip install -e .            # core: numpy + hiRobot (the controllers import only numpy)
-pip install -e '.[torch]'   # TorchScript checkpoints (.pt)
-pip install -e '.[onnx]'    # ONNX checkpoints (.onnx)
+pip install -e '.[dev]'
 python -m pytest            # stub models, no GPU or weights needed
 ```
 
