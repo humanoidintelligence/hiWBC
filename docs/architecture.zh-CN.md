@@ -51,9 +51,10 @@ hiWBC/
 │   │   ├── _tracker.py      # 四个 *_tracker 控制器的共享基类
 │   │   ├── echo/            # 无依赖的桩：保持默认姿态
 │   │   ├── unitree_loco/    # controller_unitree_loco.py：速度命令行走
-│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/
+│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/  agile_loco/
 │   │   ├── asap_tracker/  twist_tracker/  beyondmimic_tracker/  protomotions_tracker/  kungfubot_tracker/
 │   │   ├── supermimic/  blinkmimic/  manager_policy/   # manager_policy：实验性，暂无文档
+│   │   ├── anchor/          # controller_anchor.py：5 点目标 → token → 解码器
 │   │   └── sonic/           # controller_sonic.py（编码器 → token → 解码器）+ planner_sonic.py
 │   └── configs/             # 和具体机器人绑定的东西，随包安装
 │       ├── <controller>/<robot>.py  # profile：训练时的数值 + checkpoint 加载（hiwbc.load）

@@ -5,6 +5,49 @@ User-facing changes in each hiWBC release, newest first. The format follows
 release may change the API incompatibly; such changes are listed under
 "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.9] - 2026-12-18
+
+hiWBC is on PyPI (`pip install hiwbc`). New controllers `anchor` (G1, five-point
+tracking) and `agile_loco` (NVIDIA's WBC-AGILE walking on the Unitree H2), and a
+shipped Microduck config. Needs hiRobot 0.0.17 or later.
+
+### Added
+
+- hiWBC is on PyPI: `pip install hiwbc` (extras as before, e.g.
+  `pip install 'hiwbc[onnx]'`). The README and the getting-started guide install
+  from there.
+
+- The `anchor` controller and the `anchor/unitree_g1` profile: Archon Robotics'
+  Anchor 1 on the 29-DoF G1. It tracks five points (pelvis, wrists, ankles) given in
+  `reference.frames` (`sparse_pos`, `sparse_quat`), a joint-space motion clip
+  (through FK), or one of Anchor's nine offline recordings, played as behaviors.
+  Variants `reference` (default) and `reconstructed`; only `reconstructed` takes a bare
+  64-d token (`LATENT`). The weights are CC BY-NC 4.0, non-commercial use only, and
+  come as a tarball: `python -m hiwbc.setup anchor/unitree_g1` prints the commands to
+  download and unpack them, and downloads the recordings (Apache-2.0) itself.
+- The `agile_loco` controller and the `agile_loco/unitree_h2` profile: NVIDIA's
+  WBC-AGILE velocity policy on the Unitree H2 (31 joints), run from its LEAPP bundle
+  (`nvidia/agile_wbc_unitree_h2`, NVIDIA Open Model License; hiWBC ships no weights).
+  It drives the legs and waist roll / pitch with the gains the policy returns each
+  tick; the other 17 joints are held as direct joints. Simulation only, shipped as
+  the hiRobot config `unitree_h2_agile_loco`; `python -m hiwbc.setup
+  unitree_h2_agile_loco` fetches the bundle. See docs/guides/locomotion.md.
+- Shipped hiRobot config `pollen_microduck_loco`: Pollen's Microduck walking with
+  `microduck_loco/pollen_microduck` (velstand) on hiRobot's `pollen_microduck_mujoco`.
+
+### Changed
+
+- **breaking**: needs hiRobot 0.0.17 or later (`hirobot>=0.0.17`), for
+  `unitree_h2_mujoco`, which `unitree_h2_agile_loco` builds on.
+- hiApp is renamed hiUI (`humanoidintelligence/hiUI`) in the README and docs.
+- README gallery: `protomotions_tracker` left the wall; `anchor` joined it after
+  `xmimic`.
+
+### Fixed
+
+- `python -m hiwbc.setup`: for a file that only ships inside an archive, it prints how
+  to unpack it instead of a `curl -o` that would save the archive under the file's name.
+
 ## [0.0.8] - 2026-12-13
 
 One command to get a profile's runtime and checkpoints (`python -m hiwbc.setup`),
@@ -340,6 +383,7 @@ First public release. Needs hiRobot 0.0.3 or later.
   robot earlier through RoboJuDo); `sonic` matches NVIDIA's C++ deployment and
   `supermimic` matches supermimic_deploy.
 
+[0.0.9]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6

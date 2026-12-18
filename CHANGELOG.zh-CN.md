@@ -4,6 +4,37 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.9] - 2026-12-18
+
+hiWBC 上了 PyPI（`pip install hiwbc`）。新控制器 `anchor`（G1，五点跟踪）和 `agile_loco`（NVIDIA WBC-AGILE 在 Unitree H2
+上走路），以及自带的 Microduck 配置。需要 hiRobot 0.0.17 或更高版本。
+
+### 新增
+
+- hiWBC 上了 PyPI：`pip install hiwbc`（extra 不变，例如 `pip install 'hiwbc[onnx]'`）。README 和入门指南改为从 PyPI 安装。
+
+- `anchor` 控制器和 `anchor/unitree_g1` profile：Archon Robotics 的 Anchor 1，用于 29 自由度 G1。它跟踪 5 个点（骨盆、
+  两腕、两踝），参考可以是 `reference.frames` 里的 `sparse_pos`、`sparse_quat`，关节空间的动作片段（经 FK），或 Anchor 的
+  9 条离线录制（作为行为播放）。variant 有 `reference`（默认）和 `reconstructed`；只有 `reconstructed` 接受单独的 64 维
+  token（`LATENT`）。权重采用 CC BY-NC 4.0，仅限非商用，只有 tar 包：`python -m hiwbc.setup anchor/unitree_g1` 打印下载和
+  解包的命令，录制（Apache-2.0）由它自己下载。
+- `agile_loco` 控制器和 `agile_loco/unitree_h2` profile：NVIDIA 的 WBC-AGILE 速度策略，用于 Unitree H2（31 个关节），
+  从它的 LEAPP bundle 运行（`nvidia/agile_wbc_unitree_h2`，NVIDIA Open Model License；hiWBC 不分发权重）。它用策略每拍
+  给出的增益驱动双腿和腰的 roll / pitch，其余 17 个关节作为直通关节保持。仅限仿真，自带 hiRobot 配置
+  `unitree_h2_agile_loco`；`python -m hiwbc.setup unitree_h2_agile_loco` 下载 bundle。见 docs/guides/locomotion.zh-CN.md。
+- 自带的 hiRobot 配置 `pollen_microduck_loco`：Pollen 的 Microduck 在 hiRobot 的 `pollen_microduck_mujoco` 上用
+  `microduck_loco/pollen_microduck`（velstand）走路。
+
+### 变更
+
+- **不兼容**：需要 hiRobot 0.0.17 或更高版本（`hirobot>=0.0.17`），因为 `unitree_h2_agile_loco` 基于 `unitree_h2_mujoco`。
+- README 和文档里 hiApp 改名为 hiUI（`humanoidintelligence/hiUI`）。
+- README 照片墙：`protomotions_tracker` 移出，`xmimic` 后面加了 `anchor`。
+
+### 修复
+
+- `python -m hiwbc.setup`：文件只在压缩包里时，打印解包的方法，不再打印会把压缩包存成该文件名的 `curl -o`。
+
 ## [0.0.8] - 2026-12-13
 
 一条命令装好 profile 要的运行时和 checkpoint（`python -m hiwbc.setup`）；由 `docs/` 构建的文档站；新的包目录结构：
@@ -242,6 +273,7 @@
 - 这个版本只在仿真里跑过。沿用 RoboJuDo 的控制器在 MuJoCo 里和 RoboJuDo 逐 tick 一致（这些 policy
   以前经 RoboJuDo 在真机上跑过）；`sonic` 和 NVIDIA 的 C++ 部署一致，`supermimic` 和 supermimic_deploy 一致。
 
+[0.0.9]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.5...v0.0.6

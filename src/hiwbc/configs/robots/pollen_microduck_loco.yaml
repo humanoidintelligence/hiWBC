@@ -1,0 +1,20 @@
+# Pollen Robotics' Microduck walking with its own velstand policy in MuJoCo (hiRobot's
+# `sim` extra, hiWBC's `onnx` extra). Simulation only.
+#   model:  hirobot assets fetch pollen_microduck (Pollen's microduck_rl MJCF)
+#   policy: velstand.onnx from pollen-robotics/microduck-policies under
+#           ~/.cache/hiwbc/microduck, or $HIWBC_MICRODUCK_MODELS;
+#           `python -m hiwbc.setup pollen_microduck_loco` fetches it.
+# The policy drives 14 of the 15 joints at 50 Hz and sends no gains (the MJCF's kp
+# 0.55); the mouth is held at its home. Tracking is about half the command, and from
+# standstill it needs vx >= 0.3 m/s or a turn to start (docs/guides/locomotion.md
+# #microduck_loco).
+defaults: [robots/pollen_microduck_mujoco]
+
+sim:
+  realtime: false
+  ramp_seconds: 0.0        # the policy holds the duck up; PD alone sinks it within ~1 s
+
+layers:
+  - type: wbc
+    profile: microduck_loco/pollen_microduck
+    start_seconds: 0.0

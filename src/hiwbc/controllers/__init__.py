@@ -5,7 +5,9 @@ Importing this package registers every controller under its name.
 """
 
 from . import (  # noqa: F401  (import for side-effect registration)
+    agile_loco,
     amo_loco,
+    anchor,
     asap_tracker,
     beni_loco,
     beyondmimic_tracker,

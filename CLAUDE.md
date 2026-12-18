@@ -31,7 +31,7 @@ code: adding or removing a controller must not require changes in hiRobot.
 ```bash
 pip install -e .            # core: numpy
 pip install -e '.[torch]'   # + torch   (run a controller policy forward in-process)
-pip install -e '.[onnx]'    # + onnxruntime (SONIC / SuperMimic / ASAP ONNX checkpoints)
+pip install -e '.[onnx]'    # + onnxruntime (SONIC / Anchor / SuperMimic / ASAP ONNX checkpoints)
 pip install -e '.[dev]'     # + pytest, ruff
 
 python -m pytest                                  # full suite (no GPU/weights needed; needs hirobot)
@@ -102,6 +102,11 @@ Core pieces:
     target = default + 0.25 a. Profiles `roboparty_loco/rpo` (`default`, `amp`) and
     `roboparty_loco/rp1` (`default`, `rough`). The ONNX are GPL-3.0: never commit them,
     and take no code from `roboparty_inference` (values from its configs only).
+  - `agile_loco` (`agile_loco/`) — NVIDIA WBC-AGILE's velocity policy on the Unitree H2
+    (31 joints; simulation only), run from its LEAPP bundle (`bundle.py`: the YAML gives the
+    inputs, joint order, rate and the `*_out` → `*_in` histories, checked on load). Drives
+    the legs and waist roll / pitch (14) with the gains the ONNX returns each tick; the
+    runner is stateful, so `make_remote` refuses it. Profile `agile_loco/unitree_h2`.
   - `asap_tracker`, and `twist`/`beyondmimic`/`protomotions`/`kungfubot` trackers
     (`twist_tracker/`, `beyondmimic_tracker/`, `protomotions_tracker/`,
     `kungfubot_tracker/`, shared base in `_tracker.py`) — **reference-motion-tracking family**.
@@ -113,6 +118,16 @@ Core pieces:
     `smpl` encoder modes; `joint` is the deployment's `g1`). With `sonic/planner_sonic.py`
     (port of the deployment's `localmotion_kplanner`, `planner_sonic.onnx`) it also
     accepts `VELOCITY`, optionally with VR 3-point hand targets.
+  - `anchor` (`anchor/`, G1 profile `configs/anchor/unitree_g1.py`) — Archon Robotics'
+    Anchor 1, built from GEAR-SONIC: encoder (five-point targets → 64-d token) and decoder
+    (token + 324-d target block + 930-d history + error-source bit → 29 actions). Points:
+    pelvis, wrists, ankles. The target block is term-major over 4 frames in the pelvis
+    frame, rot6d = first two matrix **rows**; the history is term-major, oldest first, and
+    a missing entry repeats the oldest real one (not zeros, unlike `sonic`). Variants pick
+    the error source: `reference` takes `MOTION_FRAMES` only, `reconstructed` also takes
+    `LATENT`. Clips go through FK of hiRobot's G1. Weights are CC BY-NC 4.0; the nine
+    offline recordings (Apache-2.0) are behaviors. Pinned against Anchor's
+    `sparse_v6_golden.json` (subset in `tests/fixtures/`).
   - `supermimic` (`supermimic/`) — unofficial SuperMimic reproduction, following
     `KyrieYoung926/supermimic_deploy`'s `controller.py`. Two inputs: a 930-d proprio
     history laid out **term-major** (all 10 `q - q0` frames, then all 10 `dq`, ...) and
@@ -168,20 +183,21 @@ joint order is IsaacLab. Quaternions in hiWBC are `[x, y, z, w]`; the deployment
 
 ## Status
 
-All 17 registered controllers have tests and have been run with their real checkpoints in
+All 19 registered controllers have tests and have been run with their real checkpoints in
 MuJoCo. That count includes `manager_policy`, which is experimental and not yet in the user
 docs (mjlab exports, observation laid out from the ONNX metadata, checked against a locally
 trained G1 velocity policy). Reference points:
 the RoboJuDo family against RoboJuDo, `sonic` against a transliteration of NVIDIA's C++
-deployment, `supermimic` against supermimic_deploy, `blinkmimic` against XMimic and
+deployment, `anchor` against Anchor's numeric fixture and golden values,
+`supermimic` against supermimic_deploy, `blinkmimic` against XMimic and
 BlinkMimic (checkpoints trained locally; fp32 action within 1e-5). The non-G1 `*_loco`
 controllers follow their upstream observation code and walk in hiRobot's MuJoCo models
 (closed loop, not tick-for-tick parity). Every
 controller has a profile. `WbcRobot` runs them through hiRobot's `make_robot`; SONIC
 walks, goes to a pose and tracks hand targets in MuJoCo through it, also with remote
 inference. The RoboJuDo-deployed policies were tested on a real robot earlier (not
-through this release); `sonic`, `supermimic`, `blinkmimic` and `WbcRobot` have run in simulation
-only. Known gaps: SONIC hand targets overshoot (about
+through this release); `sonic`, `anchor`, `supermimic`, `blinkmimic` and `WbcRobot` have run in
+simulation only. Known gaps: SONIC hand targets overshoot (about
 1.3x, 5–12 cm error) and it walks slower than commanded (0.43 for 0.5 m/s).
 
 Tests need hiRobot installed (an editable checkout of the sibling repo during development).

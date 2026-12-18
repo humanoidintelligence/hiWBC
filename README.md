@@ -15,7 +15,7 @@
 <table>
 <tr><td colspan="5" align="center"><img src="assets/real/photo_1.png" width="172" height="104" alt="Humanoid robots performing whole-body motions (1)"><img src="assets/real/photo_2.png" width="172" height="104" alt="Humanoid robots performing whole-body motions (2)"><img src="assets/real/photo_3.png" width="165" height="104" alt="Humanoid robots performing whole-body motions (3)"><img src="assets/real/photo_4.png" width="157" height="104" alt="Humanoid robots performing whole-body motions (4)"><img src="assets/real/photo_5.png" width="92" height="104" alt="Humanoid robots performing whole-body motions (5)"></td></tr>
 <tr><td align="center"><a href="docs/guides/locomotion.md#unitree_loco-unitree_rl_gym-gait"><img src="assets/controllers/unitree_loco.gif" width="130" alt="unitree_loco"></a><br><sub>unitree_loco</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#asap_tracker"><img src="assets/controllers/asap_tracker.gif" width="130" alt="asap_tracker"></a><br><sub>asap_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#beyondmimic_tracker"><img src="assets/controllers/beyondmimic_tracker.gif" width="130" alt="beyondmimic_tracker"></a><br><sub>beyondmimic_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#twist_tracker"><img src="assets/controllers/twist_tracker.gif" width="130" alt="twist_tracker"></a><br><sub>twist_tracker</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#kungfubot_tracker"><img src="assets/controllers/kungfubot_tracker.gif" width="130" alt="kungfubot_tracker"></a><br><sub>kungfubot_tracker</sub></td></tr>
-<tr><td align="center"><a href="docs/guides/motion_tracking.md#protomotions_tracker-h2h"><img src="assets/controllers/protomotions_tracker.gif" width="130" alt="protomotions_tracker"></a><br><sub>protomotions_tracker</sub></td><td align="center"><a href="docs/guides/sonic.md#4-track-a-reference-motion-joint-mode"><img src="assets/controllers/sonic.gif" width="130" alt="sonic"></a><br><sub>sonic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#supermimic"><img src="assets/controllers/supermimic.gif" width="130" alt="supermimic"></a><br><sub>supermimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#blinkmimic"><img src="assets/controllers/blinkmimic.gif" width="130" alt="blinkmimic"></a><br><sub>blinkmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#xmimic"><img src="assets/controllers/xmimic.gif" width="130" alt="xmimic"></a><br><sub>xmimic</sub></td></tr>
+<tr><td align="center"><a href="docs/guides/sonic.md#4-track-a-reference-motion-joint-mode"><img src="assets/controllers/sonic.gif" width="130" alt="sonic"></a><br><sub>sonic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#supermimic"><img src="assets/controllers/supermimic.gif" width="130" alt="supermimic"></a><br><sub>supermimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#blinkmimic"><img src="assets/controllers/blinkmimic.gif" width="130" alt="blinkmimic"></a><br><sub>blinkmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#xmimic"><img src="assets/controllers/xmimic.gif" width="130" alt="xmimic"></a><br><sub>xmimic</sub></td><td align="center"><a href="docs/guides/motion_tracking.md#anchor"><img src="assets/controllers/anchor.gif" width="130" alt="anchor"></a><br><sub>anchor</sub></td></tr>
 <tr><td align="center"><a href="docs/guides/locomotion.md#engineai_loco"><img src="assets/controllers/engineai_loco.gif" width="130" alt="engineai_loco"></a><br><sub>engineai_loco</sub></td><td align="center"><a href="docs/guides/locomotion.md#roboparty_loco"><img src="assets/controllers/roboparty_loco.gif" width="130" alt="roboparty_loco"></a><br><sub>roboparty_loco</sub></td><td align="center"><a href="docs/guides/locomotion.md#microduck_loco"><img src="assets/controllers/microduck_loco.gif" width="130" alt="microduck_loco"></a><br><sub>microduck_loco</sub></td><td align="center"><a href="docs/guides/locomotion.md#beni_loco"><img src="assets/controllers/beni_loco.gif" width="130" alt="beni_loco"></a><br><sub>beni_loco</sub></td><td align="center"><a href="docs/supported_controllers.md"><img src="assets/controllers/more.png" width="130" alt="See all →"></a><br><sub><a href="docs/supported_controllers.md">See all →</a></sub></td></tr>
 </table>
 
@@ -116,9 +116,9 @@ Switching robots changes only the config name.
 
 | Robots | Controllers (shipped config: `vx` / `vy` / `wz` range) | Verified |
 | --- | --- | --- |
-| Unitree G1 | `sonic` (`g1_sonic`: -0.8..1.0 / -0.5..0.5 / -1.0..1.0), `unitree_loco` (`g1_unitree_loco`: the same, normalized), `smooth_loco`, `amo_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`, `kungfubot_tracker`, `supermimic`, `blinkmimic` / `xmimic` | sim; real for the RoboJuDo ones |
-| Other humanoids | `engineai_loco`: PM01 (`engineai_pm01_loco`: 0.4..0.8 / 0 / -0.5..0.5), T800 (`engineai_t800_loco`: 0..0.8 / 0 / -0.5..0.5); `roboparty_loco`: Roboto Origin (`roboparty_rpo_loco`: -0.3..0.6 / -0.3..0.3 / -0.8..0.8), RP1 (`roboparty_rp1_loco`: -0.3..0.5 / -0.3..0.3 / -0.8..0.8) | sim |
-| Small and wheeled robots | `beni_loco`: Mondo Beni (`mondo_beni_loco`: -1.5..1.5 / 0 / -3.0..3.0); `microduck_loco`: Pollen Microduck (no config or range; wrap `pollen_microduck_mujoco`) | sim |
+| Unitree G1 | `sonic` (`g1_sonic`: -0.8..1.0 / -0.5..0.5 / -1.0..1.0), `unitree_loco` (`g1_unitree_loco`: the same, normalized), `smooth_loco`, `amo_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`, `kungfubot_tracker`, `supermimic`, `blinkmimic` / `xmimic`, `anchor` | sim; real for the RoboJuDo ones |
+| Other humanoids | `engineai_loco`: PM01 (`engineai_pm01_loco`: 0.4..0.8 / 0 / -0.5..0.5), T800 (`engineai_t800_loco`: 0..0.8 / 0 / -0.5..0.5); `roboparty_loco`: Roboto Origin (`roboparty_rpo_loco`: -0.3..0.6 / -0.3..0.3 / -0.8..0.8), RP1 (`roboparty_rp1_loco`: -0.3..0.5 / -0.3..0.3 / -0.8..0.8); `agile_loco`: Unitree H2 (`unitree_h2_agile_loco`: -0.5..0.5 / -0.5..0.5 / -1.0..1.0) | sim |
+| Small and wheeled robots | `beni_loco`: Mondo Beni (`mondo_beni_loco`: -1.5..1.5 / 0 / -3.0..3.0); `microduck_loco`: Pollen Microduck (`pollen_microduck_loco`: no range) | sim |
 
 Ranges (m/s, rad/s) are each profile's `velocity_limits`; "real for the RoboJuDo
 ones" means `unitree_loco`, `smooth_loco`, `amo_loco` and the five `*_tracker`s ran
@@ -150,6 +150,7 @@ hiWBC/
 │   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/
 │   │   ├── asap_tracker/  twist_tracker/  beyondmimic_tracker/  protomotions_tracker/  kungfubot_tracker/
 │   │   ├── supermimic/  blinkmimic/  manager_policy/   # manager_policy: experimental, undocumented
+│   │   ├── anchor/          # controller_anchor.py: five-point targets → token → decoder
 │   │   └── sonic/           # controller_sonic.py (encoder → token → decoder) + planner_sonic.py
 │   └── configs/             # everything bound to a robot, shipped with the package
 │       ├── <controller>/<robot>.py  # profiles: trained values + checkpoint loading (hiwbc.load)
@@ -297,7 +298,10 @@ The `sonic` controller follows the C++ deployment in NVIDIA's
 (Apache-2.0). hiWBC ships no SONIC weights; the released checkpoints are under
 the NVIDIA Open Model License. The `supermimic` controller follows the
 inference code of [supermimic_deploy](https://github.com/KyrieYoung926/supermimic_deploy)
-(MIT); hiWBC ships no SuperMimic weights either. The `blinkmimic` controller
+(MIT); hiWBC ships no SuperMimic weights either. The `anchor` controller follows the
+deployment in [Anchor](https://github.com/ArchonRobotics/anchor) (Apache-2.0) by
+Archon Robotics; hiWBC ships no Anchor weights, which are CC BY-NC 4.0
+(non-commercial use only). The `blinkmimic` controller
 follows the policy code of [BlinkMimic](https://github.com/fuyichen0725/blinkmimic)
 (MIT); its `xmimic` variant follows [XMimic](https://github.com/nico-bohlinger/xmimic)
 (MIT; Bohlinger and Peters, "XMimic and XSoma: Learning Humanoid Motion Tracking

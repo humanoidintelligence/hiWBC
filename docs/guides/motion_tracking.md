@@ -18,6 +18,7 @@ first.
 | `supermimic` | SuperMimic, unofficial ([supermimic_deploy](https://github.com/KyrieYoung926/supermimic_deploy)) | the bundle's `policy.onnx` | 29 (SDK order) | `goal`, or a motion clip |
 | `blinkmimic` | [BlinkMimic](https://github.com/fuyichen0725/blinkmimic) | one you train: `blinkmimic/policy.pt`, or a single-motion `.onnx` export | 29 (SDK order) | `goal`, `ref_root_quat`, or a motion clip; an `.onnx` export plays its own motion, as a behavior |
 | `blinkmimic` (`xmimic` variant) | [XMimic](https://github.com/nico-bohlinger/xmimic) | one you train: `xmimic/policy.npz` | 29 (SDK order) | as `blinkmimic` |
+| `anchor` | [Anchor 1](https://github.com/ArchonRobotics/anchor) | `anchor/anchor_1_release_v0/{encoder,decoder}.onnx` (CC BY-NC 4.0) | 29 (IsaacLab) | `sparse_pos`, `sparse_quat` (five points), a motion clip, or a bundled recording, as a behavior |
 
 ## Where the reference comes from
 
@@ -478,6 +479,66 @@ sha256 against `config.json`. `goal_features` takes the reference clip at 50 Hz
 per frame; pass frames `t .. t+9` each tick, and the controller repeats the last
 one near the end of the clip. With `bound_torque=True` (default), the target is
 re-expressed so the robot's PD torque stays within the bundle's effort limits.
+
+## `anchor`
+
+[Anchor 1](https://github.com/ArchonRobotics/anchor) (Archon Robotics) tracks five
+points of the G1: pelvis, left / right wrist (`*_wrist_yaw_link`) and left / right
+ankle (`*_ankle_roll_link`). An encoder turns the targets into a 64-d motion token, and
+a decoder maps the token, the targets, the tracking error of the points and 10 ticks of
+robot history to 29 joint actions at 50 Hz. The code is built from GEAR-SONIC, and
+the G1 gains, action scale and default pose are the same as `sonic`'s.
+
+**Weights: CC BY-NC 4.0, non-commercial use only.** Hugging Face
+`ArchonRobotics/anchor` publishes them as one tarball. `python -m hiwbc.setup
+anchor/unitree_g1` prints the commands to download it, check its sha256 and unpack the
+two ONNX files into `~/.cache/hiwbc/anchor/anchor_1_release_v0/`. It downloads the
+nine offline motion recordings (Apache-2.0) itself.
+
+```python
+import hiwbc
+from hiwbc.references import ClipPlayer
+
+ctrl = hiwbc.load("anchor/unitree_g1")                    # variant "reference"
+[b.name for b in ctrl.behaviors]                          # the nine recordings
+source = ctrl.start_behavior("squat")                     # AnchorMotion
+ctrl.reset()
+while not source.done:
+    state = read_state()
+    send(ctrl.step(state, source.next(state)))
+
+player = ClipPlayer(clip, ctrl.control_dt, **ctrl.clip_player_options)   # a joint clip
+ctrl.check_clip(player)
+while not player.done:
+    state = read_state()
+    send(ctrl.step(state, ctrl.clip_reference(player, state)))
+```
+
+Your own targets go in `reference.frames`: `sparse_pos` `(F, 5, 3)` and `sparse_quat`
+`(F, 5, 4)` (`[x, y, z, w]`), world-frame poses of the five points in the order above,
+`F >= 4`. The controller keeps the last four frames and expresses them relative to the
+pelvis of the frame before them, so any world origin works. Rotate the targets to the
+robot's heading first, as `AnchorMotion` does. A joint-space clip becomes five-point
+targets through FK of hiRobot's G1 model.
+
+The variant picks where the decoder's tracking error comes from, fixed for a run:
+
+| Variant | Error from | Takes |
+|---|---|---|
+| `reference` (default) | the five-point targets | `MOTION_FRAMES` |
+| `reconstructed` | the targets the decoder reconstructs from the token | `MOTION_FRAMES`, `LATENT` (a 64-d token in `reference.value`; the encoder is skipped) |
+
+Only `reconstructed` accepts a bare token: `reference` needs the targets the token was
+made from, and Anchor's deployment refuses a token without them as well.
+
+Standing (`stand_reference`) eases the five-point targets from the robot's measured
+pose to the standing pose over 0.2 s, then holds them, as Anchor's startup does. The
+action is `clip(raw, ±20)`; the history keeps the clipped value.
+
+In MuJoCo (hiRobot's free-standing G1, `reference` variant), all nine recordings and
+a SONIC joint clip (macarena, through FK) ran to the end without a fall; the mean
+wrist / ankle error was 1 to 8 cm. MotionBricks, Anchor's velocity planner, is not
+included.
 
 ## `blinkmimic`
 

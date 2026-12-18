@@ -16,6 +16,7 @@
 | `supermimic` | SuperMimic，非官方（[supermimic_deploy](https://github.com/KyrieYoung926/supermimic_deploy)） | bundle 中的 `policy.onnx` | 29（SDK 顺序） | `goal`，或一个动作片段 |
 | `blinkmimic` | [BlinkMimic](https://github.com/fuyichen0725/blinkmimic) | 你自己训的：`blinkmimic/policy.pt`，或单动作的 `.onnx` 导出文件 | 29（SDK 顺序） | `goal`、`ref_root_quat`，或一个动作片段；`.onnx` 导出文件播放自带的动作，作为行为 |
 | `blinkmimic`（`xmimic` variant） | [XMimic](https://github.com/nico-bohlinger/xmimic) | 你自己训的：`xmimic/policy.npz` | 29（SDK 顺序） | 同 `blinkmimic` |
+| `anchor` | [Anchor 1](https://github.com/ArchonRobotics/anchor) | `anchor/anchor_1_release_v0/{encoder,decoder}.onnx`（CC BY-NC 4.0） | 29（IsaacLab） | `sparse_pos`、`sparse_quat`（5 个点）、一个动作片段，或随附的录制，作为行为 |
 
 ## 参考从哪里来
 
@@ -429,6 +430,55 @@ policy 用 [SuperMimic-Reproduced](https://github.com/CuboiLeo/SuperMimic-Reprod
 接受 50 Hz 的参考片段（`root_quat` 为 `[x, y, z, w]`，速度在世界坐标系中），每帧返回一个 68 维 goal；
 每个 tick 传入第 `t .. t+9` 帧，接近片段末尾时控制器会重复最后一帧。设 `bound_torque=True`（默认）时，
 目标会被重新表示，使机器人的 PD 力矩保持在 bundle 的力矩上限之内。
+
+## `anchor`
+
+[Anchor 1](https://github.com/ArchonRobotics/anchor)（Archon Robotics）跟踪 G1 的 5 个点：骨盆、左右手腕
+（`*_wrist_yaw_link`）和左右脚踝（`*_ankle_roll_link`）。编码器把目标转成 64 维 motion token，解码器把 token、
+目标、这些点的跟踪误差和 10 个 tick 的机器人历史映射为 29 个关节动作，50 Hz。代码基于 GEAR-SONIC，G1 的增益、
+动作缩放和默认姿态与 `sonic` 相同。
+
+**权重：CC BY-NC 4.0，仅限非商用。** Hugging Face `ArchonRobotics/anchor` 只发布了一个 tar 包。
+`python -m hiwbc.setup anchor/unitree_g1` 打印下载、校验 sha256、把两个 ONNX 文件解到
+`~/.cache/hiwbc/anchor/anchor_1_release_v0/` 的命令；9 条离线动作录制（Apache-2.0）由它自己下载。
+
+```python
+import hiwbc
+from hiwbc.references import ClipPlayer
+
+ctrl = hiwbc.load("anchor/unitree_g1")                    # variant "reference"
+[b.name for b in ctrl.behaviors]                          # 9 条录制
+source = ctrl.start_behavior("squat")                     # AnchorMotion
+ctrl.reset()
+while not source.done:
+    state = read_state()
+    send(ctrl.step(state, source.next(state)))
+
+player = ClipPlayer(clip, ctrl.control_dt, **ctrl.clip_player_options)   # joint 片段
+ctrl.check_clip(player)
+while not player.done:
+    state = read_state()
+    send(ctrl.step(state, ctrl.clip_reference(player, state)))
+```
+
+自己的目标放在 `reference.frames` 里：`sparse_pos` `(F, 5, 3)` 和 `sparse_quat` `(F, 5, 4)`（`[x, y, z, w]`），
+按上面的点序给出 5 个点在世界系的位姿，`F >= 4`。控制器取最后 4 帧，相对于它们前一帧的骨盆表示，所以世界系原点
+随意。目标要先转到机器人的朝向，`AnchorMotion` 就是这么做的。关节空间的片段用 hiRobot G1 模型的 FK 转成 5 点目标。
+
+variant 决定解码器的跟踪误差从哪里来，一次运行中固定：
+
+| Variant | 误差来自 | 接受 |
+|---|---|---|
+| `reference`（默认） | 5 点目标 | `MOTION_FRAMES` |
+| `reconstructed` | 解码器从 token 重建的目标 | `MOTION_FRAMES`、`LATENT`（`reference.value` 中的 64 维 token；跳过编码器） |
+
+只有 `reconstructed` 接受单独的 token：`reference` 需要生成这个 token 的目标，Anchor 的部署在没有目标时也会拒绝 token。
+
+站立（`stand_reference`）在 0.2 s 内把 5 点目标从机器人实测姿态过渡到站立姿态，然后保持，和 Anchor 的启动过程一样。
+动作是 `clip(raw, ±20)`；历史里存裁剪后的值。
+
+在 MuJoCo 中（hiRobot 的自由站立 G1，`reference` variant），9 条录制和一条经 FK 转换的 SONIC 关节片段（macarena）都
+跑完且没有摔倒；手腕 / 脚踝的平均误差为 1 到 8 cm。Anchor 的速度 planner MotionBricks 不包含在内。
 
 ## `blinkmimic`
 

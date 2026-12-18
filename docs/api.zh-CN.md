@@ -41,6 +41,7 @@ hiWBC 计算 `(ControllerState, Reference) -> JointTarget`。控制器不做任�
 - [BlinkMimic](#blinkmimic)
 - [XMimic](#xmimic)
 - [SONIC](#sonic)
+- [Anchor](#anchor)
 - [echo](#echo)
 - [数学工具](#数学工具)
 - [编写控制器](#编写控制器)
@@ -79,6 +80,7 @@ hiWBC 计算 `(ControllerState, Reference) -> JointTarget`。控制器不做任�
 | `hiwbc.controllers.supermimic` | `SuperMimicController`, `goal_features`, `obs_dim`, `goal_dim`, `load_onnx_runner` |
 | `hiwbc.controllers.blinkmimic` | `BlinkMimicController`, `goal_features`, `load_npz_runner`, `load_pt_runner`, `self_check`, `load_onnx_motion`, `obs_dim`, `goal_dim`, `frame_dim` |
 | `hiwbc.controllers.sonic` | `SonicController`, `SonicRobotConfig`, `SonicObsConfig`, `ENCODER_MODE_IDS`, `load_onnx_runner`, `vr_3point`, `VR_3POINT_NAMES` |
+| `hiwbc.controllers.anchor` | `AnchorController`, `AnchorMotion`, `ANCHOR_POINT_NAMES`, `assemble_sparse324`, `neutral_sparse324`, `history_term`, `load_hprime` |
 | `hiwbc.controllers.sonic.planner_sonic` | `SonicPlanner`, `LocomotionMode`, `velocity_command`, `load_planner_runner` |
 | `hiwbc.configs.blinkmimic.unitree_g1` | `check_onnx_metadata`、`BLINKMIMIC_JOINT_NAMES`，G1 表（`G1_DEFAULT_POS`、`G1_ACTION_SCALE`、`G1_KP`、`G1_KD`、`G1_EFFORT`） |
 | `hiwbc.configs.supermimic.unitree_g1` | `SUPERMIMIC_JOINT_NAMES` |
@@ -234,7 +236,7 @@ Controller(*, num_actions, default_pos, action_scale=1.0, action_clip=None, acti
 | `make_controller(name, **kwargs) -> Controller` | 用 `kwargs` 调用工厂函数。抛出的 `KeyError` 会列出可用的名字 |
 | `available_controllers() -> list[str]` | 排好序的已注册名字 |
 
-内置名字：`echo`、`unitree_loco`、`smooth_loco`、`amo_loco`、`microduck_loco`、`beni_loco`、`engineai_loco`、`roboparty_loco`、`asap_tracker`、`twist_tracker`、
+内置名字：`echo`、`unitree_loco`、`smooth_loco`、`amo_loco`、`microduck_loco`、`beni_loco`、`engineai_loco`、`roboparty_loco`、`agile_loco`、`asap_tracker`、`twist_tracker`、
 `beyondmimic_tracker`、`protomotions_tracker`、`kungfubot_tracker`、`supermimic`、`blinkmimic`、`sonic`。每个工厂函数都把
 关键字参数原样传给类的构造函数。
 
@@ -274,6 +276,7 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | `engineai_loco/engineai_pm01`（众擎 PM01，不是 G1） | `default`（`pm01_amp_walk.onnx`） | `checkpoint_dir` | | |
 | `engineai_loco/engineai_t800`（众擎 T800，不是 G1） | `default`（`t800_amp_walk.onnx`），`plane`（`t800_amp_walk_plane.onnx`） | `checkpoint_dir` | | |
 | `roboparty_loco/rpo`、`roboparty_loco/rp1`（RoboParty，不是 G1） | rpo：`default`（`policy.onnx`），`amp`；rp1：`default`，`rough` | `checkpoint_dir` | | |
+| `agile_loco/unitree_h2`（Unitree H2，不是 G1；只用于仿真） | `default`（`agile_velocity.yaml`） | `checkpoint_dir`、`providers` | | |
 | `asap_tracker/unitree_g1` | `default`（CR7），`horse_squat`，`dance_0605` | `checkpoint_dir`, `providers` | 内置在 checkpoint 中的动作 | |
 | `twist_tracker/unitree_g1` | `default` | `checkpoint_dir`, `device` | | `joint` |
 | `beyondmimic_tracker/unitree_g1` | `dance_wose`（默认），`jump_wose`，`violin`，`waltz` | `checkpoint_dir`, `providers` | `dance`、`jump`、`violin`、`waltz`（每个 variant 一个） | |
@@ -282,6 +285,7 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | `supermimic/unitree_g1` | `default` | `checkpoint_dir`, `check_hash`, `providers`, `bound_torque` | | `joint` |
 | `blinkmimic/unitree_g1` | `default`（BlinkMimic `.pt`），`xmimic`（XMimic `.npz`），`onnx`（训练进一个动作） | `checkpoint`、`precision`（`xmimic`，默认 `"bf16"`）、`providers`（`onnx`）、`bound_torque`（默认 `True`） | 训练进的动作（`onnx`） | `joint`（`default`、`xmimic`） |
 | `sonic/unitree_g1` | `default`, `low_latency`, `sonic_v1_1` | `checkpoint_dir`、`providers`、`encoder`、`encoder_mode`、`planner`（默认 `True`）、`planner_thread`（默认 `False`） | | `joint`、`smpl`（需加载编码器） |
+| `anchor/unitree_g1` | `reference`（默认）、`reconstructed` | `checkpoint_dir`、`providers`、`motions`（默认 `True`）、`mjcf` | Anchor 的 9 条录制 | `joint` |
 | `echo/default` | `default` | `default_pos`, `joint_names`, `kp`, `kd` | | |
 
 `checkpoint_dir` 的默认值：RoboJuDo 部署的 checkpoint 用 RoboJuDo 的 G1 模型目录，即
@@ -337,6 +341,7 @@ while not player.done:
 | 控制器 | 空间 | 片段必须包含 | 构建的参考 |
 |---|---|---|---|
 | `sonic` | `joint`、`smpl`（已加载编码器） | `root_quat`；`joint` 还需要控制器的至少一个关节，对于 `joint` 模式读取根高度的 variant 还需要 `root_pos`（已发布的 variant 都不读） | 从当前帧开始的编码器窗口，`encoder_mode` 设为片段的空间 |
+| `anchor` | `joint` | `root_pos`、`root_quat`、控制器的任一关节 | 经 FK 得到的 5 点目标，第 `f-1 .. f+3` 帧 |
 | `twist_tracker` | `joint` | `root_pos`、`root_quat`、控制器的至少一个关节 | 当前帧的 31 维 `mimic_target` |
 | `supermimic` | `joint` | `root_pos`、`root_quat`、控制器的至少一个关节 | 由 `goal_features` 得到的 10 个目标帧 |
 | `blinkmimic` | `joint`（`default`、`xmimic` variant） | `root_pos`、`root_quat`、控制器的至少一个关节 | `goal`（第 `f+1 .. f+10` 帧）和 `ref_root_quat` |
@@ -484,6 +489,8 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 | `engineai_t800_loco` | T800（`engineai_t800_mujoco`） | `engineai_loco/engineai_t800` | `onnx` extra、`t800_amp_walk.onnx` |
 | `roboparty_rpo_loco` | RPO（`roboparty_rpo_mujoco`） | `roboparty_loco/rpo` | `onnx` extra、`rpo/policy.onnx` |
 | `roboparty_rp1_loco` | RP1（`roboparty_rp1_mujoco`） | `roboparty_loco/rp1` | `onnx` extra、`rp1/policy.onnx`、rp1_description 的 clone（不在 hirobot-assets 里） |
+| `unitree_h2_agile_loco` | H2（`unitree_h2_mujoco`，用 unitree_mujoco 的 `h2/scene.xml`） | `agile_loco/unitree_h2` | `onnx` extra、`nvidia/agile_wbc_unitree_h2` bundle、hiRobot 0.0.17 或更高版本 |
+| `pollen_microduck_loco` | Microduck（`pollen_microduck_mujoco`） | `microduck_loco/pollen_microduck` | `onnx` extra、microduck-policies 的 `velstand.onnx`、microduck_rl 的 MJCF（`hirobot assets fetch pollen_microduck`） |
 
 每个文件的头部注释写了模型和 checkpoint 放在哪。用 `make_robot(path)` 打开。它们在 `hiwbc/configs/robots/`，登记在 hiRobot 的 `hirobot.configs`
 entry point 下，所以 hiRobot 也能按名字找到：
@@ -701,6 +708,22 @@ engineai_rl_lab 的 AMP `PolicyCfg`。23 个关节，1128 维输入，100 Hz；�
 `value` 是 `[vx, vy, wz]`。一帧：`base_ang_vel`、投影重力、命令、`dof_pos - default_pos`、`dof_vel`、
 上一步动作（原始输出），都不缩放。帧从旧到新；`reset()` 后第一个 tick 用当前帧填满所有帧。不裁剪动作，
 不做 EMA。
+
+### `agile_loco`
+
+`AgileLocoController`（`hiwbc.controllers.agile_loco`）运行 WBC-AGILE 的 LEAPP bundle，即一个 ONNX 文件
+加一个描述它的 YAML。`read_bundle(yaml_path, frequency=...)` 读取并校验 YAML。`load_bundle_runner(bundle)`
+返回一个有状态的函数，把每个 `*_out` 历史接回对应的 `*_in`，`reset()` 时恢复成 safetensors 里的初值。
+见[行走指南](guides/locomotion.zh-CN.md#agile_loco)。
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `default_pos`, `kp`, `kd`, `joint_names` | 必填 | 受控关节，按 bundle 的输出顺序 |
+| `obs_joint_names` | 必填 | bundle 观测的全部关节，按它的状态顺序 |
+| `forward_fn` | 必填 | `load_bundle_runner(bundle)`；输入 `(ang_vel, quat_xyzw, command, joint_pos, joint_vel)`，返回目标、kp、kd 拼在一起（`3 * num_actions`） |
+| `control_hz` | `50` | 必须等于 bundle 的 `pipeline.configs.frequency` |
+
+`value` 是 `[vx, vy, wz]`。位置目标是绝对值（默认姿态由 bundle 自己加上），kp / kd 每个 tick 都由 bundle 给出。
 
 ## 动作跟踪控制器
 
@@ -1144,6 +1167,40 @@ seed=1234, background=False)` 移植了 NVIDIA C++ 部署中的 planner（规划
 
 `background=True`（profile 中的 `planner_thread=True`）在工作线程上运行每次重新规划；结果混合进来之前，当前
 动作继续播放。抛出 `TimeoutError`（远程推理）的重新规划会在下一次检查时重试。
+
+## Anchor
+
+`AnchorController`（`hiwbc.controllers.anchor`），注册名 `anchor`。Archon Robotics 的 Anchor 1，用于 29 自由度
+Unitree G1：50 Hz 的两个 ONNX 模型，编码器（`327 -> 64`，5 点目标到 motion token）和解码器（`1319 -> 29`）。
+`anchor/unitree_g1` profile 加载 `anchor_1_release_v0`（权重 CC BY-NC 4.0，仅限非商用），并把 9 条离线录制作为行为。
+
+```python
+from hiwbc.controllers.anchor import AnchorController
+
+ctrl = AnchorController(encoder_fn=enc, decoder_fn=dec, kinematics=kin,
+                        joint_names=G1_JOINT_NAMES, default_pos=G1_DEFAULT_POS,
+                        action_scale=G1_ACTION_SCALE, kp=G1_KP, kd=G1_KD)
+```
+
+| 参数 | 默认值 | 含义 |
+|---|---|---|
+| `encoder_fn`、`decoder_fn` | 必填 | `(327,) -> (64,)` token；`(1319,) -> (29,)` 原始动作 |
+| `kinematics` | 必填 | 机器人的 hiRobot `Kinematics`，或返回它的 callable（首次使用时加载）；用于 5 个点的 FK |
+| `error_source` | `"reference"` | `"reference"` 或 `"reconstructed"`：解码器的跟踪误差从哪里来；即 profile 的 variant |
+| `motions` | `None` | 行为：名字 -> `(title, pos (T, 5, 3), quat (T, 5, 4) xyzw)`，50 Hz |
+| `action_clip` | `20.0` | 原始动作裁剪到 `±action_clip`；历史里存裁剪后的值 |
+
+接受的参考：
+
+| 类型 | 字段 | Variant |
+|---|---|---|
+| `MOTION_FRAMES` | `frames["sparse_pos"]` `(F, 5, 3)`、`frames["sparse_quat"]` `(F, 5, 4)` `[x, y, z, w]`，`F >= 4`，世界系，已对齐朝向 | 两种都接受 |
+| `LATENT` | `value`：64 维 token；跳过编码器，目标块填中性值 | 只有 `reconstructed` |
+
+点序：`ANCHOR_POINT_NAMES` = 骨盆、左 / 右 `*_wrist_yaw_link`、左 / 右 `*_ankle_roll_link`。
+`stand_reference(state)` 在 0.2 s 内从实测姿态过渡到站立。`start_behavior(name)` 返回 `AnchorMotion`，它把录制对齐到
+机器人的朝向，每拍给出第 `t-1 .. t+3` 帧。`load_hprime(path)` 读取 Anchor 的 `hprime.npz` 录制（文件里是 wxyz，
+返回 xyzw）。`assemble_sparse324` 由目标和 FK 构建 324 维目标块，`neutral_sparse324()` 是单独给 token 时用的块。
 
 ## echo
 

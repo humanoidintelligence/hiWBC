@@ -14,6 +14,7 @@
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck)（Pollen Robotics，不是 G1） | [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) 的 `velstand.onnx` | 小鸭 15 个中的 14 个 |
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni)（Mondo Robotics 的 Beni，不是 G1；只用于仿真） | Open-Beni `assets/models/` 的 `policy.onnx` | Beni 8 个中的 7 个 |
 | `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin 和 RP1（不是 G1） | [roboparty_inference](https://github.com/Roboparty/roboparty_inference) 的 `policy.onnx`（GPL-3.0；`python -m hiwbc.setup` 从上游下载） | 全部 23 个（RPO）/ 28 个（RP1） |
+| `agile_loco` | [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE)（NVIDIA；Unitree H2，不是 G1；只用于仿真） | LEAPP bundle [`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2) | H2 的 31 个里的 14 个 |
 
 除 `beni_loco`（100 Hz）外都以 50 Hz 运行。下文的关节名省略了 `_joint` 后缀。
 
@@ -231,6 +232,8 @@ from hiwbc.robot import WbcRobot
 
 ctrl = hiwbc.load("microduck_loco/pollen_microduck")        # velstand.onnx
 robot = WbcRobot(make_robot("pollen_microduck_mujoco"), "microduck_loco/pollen_microduck")
+# 或者用自带的配置，内容相同：
+robot = make_robot("pollen_microduck_loco")
 ```
 
 | 变体 | 文件 | 行为 |
@@ -522,6 +525,57 @@ RPO `amp` 只会向前走：不横移、不后退，原地转向要 |wz| 大约 
 （vx 0.5、wz −0.5 得到 0.35 m/s、−0.35 rad/s）。vx 1.0 时达到 0.90 m/s，但倾角到了 19°，所以上限定在 0.5。
 
 不支持：RP1 的 24 关节版本（`robots/rp1_24dof`）。它的部署程序在 500 Hz 上对 PD 目标做低通滤波，50 Hz 的控制器复现不了。
+
+## `agile_loco`
+
+NVIDIA [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE) 给 Unitree H2（31 关节）的速度策略，以 LEAPP
+bundle 发布：[`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2)（NVIDIA Open
+Model License）。它由 WBC-AGILE 的 `Velocity-H2-History-v0` 导出，训练用的是 H2Plus 的 USD。只用于仿真。
+
+`python -m hiwbc.setup agile_loco/unitree_h2` 下载 revision `222da1d` 的三个文件（校验 sha256），放到
+`~/.cache/hiwbc/agile/`（或 `HIWBC_AGILE_MODELS`）：
+
+```text
+agile_velocity.yaml   agile_velocity.onnx   agile_velocity_initial_values.safetensors
+```
+
+YAML 描述了整个策略，hiWBC 直接读它，不另外抄一份：ONNX 的各个输入及各自接的状态、关节顺序、50 Hz、
+ONNX 输出后在下一拍送回的 5 步历史（`*_out` 到 `*_in`，初值来自 safetensors）、默认姿态和增益。
+`read_bundle` 加载时逐项检查，不一致就拒绝（例如别的频率、别的关节、某个反馈输入没有初值）。
+runner 在两拍之间保存历史，所以 `reset()` 会把它们恢复成初值，`make_remote` 拒绝这个 profile。
+
+| | |
+|---|---|
+| 观测 | 基座角速度、基座四元数（`x, y, z, w`）、命令 `vx, vy, wz`、全部 31 个关节的位置和速度；缩放和堆叠在 ONNX 里做 |
+| 动作 | 12 个腿关节、腰 roll 和腰 pitch（14 个）的位置目标和 kp / kd |
+| 不驱动 | 腰 yaw、14 个手臂关节和 2 个头部关节，作为 direct joint 按训练增益保持（`direct_kp` / `direct_kd`） |
+| 命令 | vx、vy ±0.5 m/s，wz ±1.0 rad/s（训练范围） |
+
+hiWBC 随包提供 `unitree_h2_agile_loco`。它在 hiRobot 的 MuJoCo 里跑这个策略，模型用 unitree_mujoco 的
+`h2/scene.xml`，那里的地面有接触（hiRobot 默认的地面只显示）。需要 hiRobot 0.0.17 或更高版本
+（`robots/unitree_h2_mujoco`），以及 `hirobot assets fetch unitree_h2` 下载的模型：
+
+```python
+from hirobot import Action, ControlMode, make_robot
+from hiwbc import robot_configs
+
+robot = make_robot(str(robot_configs()["unitree_h2_agile_loco"]))
+robot.connect()
+robot.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=[0.5, 0.0, 0.0]))
+```
+
+在这个配置里先站 2 s，每个命令保持 4 s 测得的结果，全程骨盆高度在 0.92 到 0.96 m 之间：
+
+| 命令 | 0 | vx 0.5 | vx −0.3 | vy ±0.3 | wz ±0.8 |
+|---|---|---|---|---|---|
+| 移动 | 漂移 0.10 m | 1.01 m | 0.57–0.66 m | 0.87–0.94 m（偏航 ±7°） | 160–163° |
+
+前进速度低时策略会停下。从静止起步，vx 0.2 一步不迈；vx 0.3 在 4 s 内走约 0.4 m，然后在命令仍是 0.3
+时站住。vx 0.4 和 0.5 会一直走，12 s 内平均 0.19 和 0.25 m/s。控制器每拍收到的命令不变，机器人停下后
+目标也不再变化。MuJoCo 按训练频率（200 Hz）步进、去掉关节摩擦、armature 用训练值（0.02）、补上训练执行器
+0–20 ms 的延迟和 DC 电机力矩饱和，都还会停。NVIDIA 自己的 MuJoCo 评测脚本在这个模型上也一样停。0.3 附近每次
+跑的距离不一样（12 s 内 0.2–1.4 m），命令请给 0.4 m/s 以上。训练时会把 |v| < 0.1 的命令置零，这解释不了 0.2
+时的停顿。
 
 ## 增益
 

@@ -16,6 +16,7 @@ control loop, joint mapping and first power-on.
 | `microduck_loco` | [Microduck](https://github.com/pollen-robotics/microduck) (Pollen Robotics, not G1) | `velstand.onnx` from [microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) | 14 of the duck's 15 |
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni) (Mondo Robotics' Beni, not G1; simulation only) | `policy.onnx` from Open-Beni's `assets/models/` | 7 of Beni's 8 |
 | `roboparty_loco` | [RoboParty](https://github.com/Roboparty) Roboto Origin and RP1 (not G1) | `policy.onnx` from [roboparty_inference](https://github.com/Roboparty/roboparty_inference) (GPL-3.0; `python -m hiwbc.setup` fetches it from upstream) | all 23 (RPO) / 28 (RP1) |
+| `agile_loco` | [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE) (NVIDIA; Unitree H2, not G1; simulation only) | the LEAPP bundle [`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2) | 14 of the H2's 31 |
 
 All run at 50 Hz except `beni_loco` (100 Hz). Joint names below drop the `_joint` suffix.
 
@@ -260,6 +261,8 @@ from hiwbc.robot import WbcRobot
 
 ctrl = hiwbc.load("microduck_loco/pollen_microduck")        # velstand.onnx
 robot = WbcRobot(make_robot("pollen_microduck_mujoco"), "microduck_loco/pollen_microduck")
+# or the shipped config, which wraps the same:
+robot = make_robot("pollen_microduck_loco")
 ```
 
 | Variant | File | Behavior |
@@ -610,6 +613,70 @@ reached 0.90 m/s but tilted 19°, so its limit stops at 0.5.
 
 Not supported: RP1's 24-joint version (`robots/rp1_24dof`). Its runtime low-pass
 filters the PD target at 500 Hz, which a 50 Hz controller cannot reproduce.
+
+## `agile_loco`
+
+NVIDIA's [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE) velocity policy for
+the Unitree H2 (31 joints), released as a LEAPP bundle:
+[`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2)
+(NVIDIA Open Model License). It was exported from WBC-AGILE's `Velocity-H2-History-v0`
+task, which was trained on the H2Plus USD. Simulation only.
+
+`python -m hiwbc.setup agile_loco/unitree_h2` downloads the three files at revision
+`222da1d` (sha256-checked) into `~/.cache/hiwbc/agile/` (or `HIWBC_AGILE_MODELS`):
+
+```text
+agile_velocity.yaml   agile_velocity.onnx   agile_velocity_initial_values.safetensors
+```
+
+The YAML describes the whole policy, and hiWBC reads it instead of restating it.
+It gives the ONNX inputs, each with the state it is connected to, the joint order,
+the 50 Hz rate, the five-step histories that the ONNX returns and gets back on the
+next tick (`*_out` to `*_in`, starting from the safetensors values), the default
+pose and the gains. `read_bundle` checks each of these at load and refuses a bundle
+that differs, for example another rate, other joints or a feedback input with no
+initial value. The runner keeps the histories between ticks, so `reset()` restores
+them and `make_remote` refuses the profile.
+
+| | |
+|---|---|
+| Observation | base angular velocity, base quaternion (`x, y, z, w`), command `vx, vy, wz`, all 31 joint positions and velocities; the ONNX scales and stacks them itself |
+| Action | position targets and kp / kd for the 12 leg joints, waist roll and waist pitch (14) |
+| Not driven | waist yaw, the 14 arm joints and the 2 head joints, held as direct joints at the training gains (`direct_kp` / `direct_kd`) |
+| Commands | vx, vy ±0.5 m/s, wz ±1.0 rad/s (the trained ranges) |
+
+hiWBC ships `unitree_h2_agile_loco`. It runs the policy in hiRobot's MuJoCo on
+unitree_mujoco's `h2/scene.xml`, whose floor has contacts (hiRobot's default floor
+is drawn only). It needs hiRobot 0.0.17 or later (`robots/unitree_h2_mujoco`) and
+the model from `hirobot assets fetch unitree_h2`:
+
+```python
+from hirobot import Action, ControlMode, make_robot
+from hiwbc import robot_configs
+
+robot = make_robot(str(robot_configs()["unitree_h2_agile_loco"]))
+robot.connect()
+robot.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=[0.5, 0.0, 0.0]))
+```
+
+Measured in that config, each command held for 4 s after 2 s of standing. Pelvis
+height stayed between 0.92 and 0.96 m throughout:
+
+| command | 0 | vx 0.5 | vx −0.3 | vy ±0.3 | wz ±0.8 |
+|---|---|---|---|---|---|
+| moved | 0.10 m drift | 1.01 m | 0.57–0.66 m | 0.87–0.94 m (±7° yaw) | 160–163° |
+
+At low forward speed the policy stops. From standstill, at vx 0.2 it never steps,
+and at vx 0.3 it walks about 0.4 m in 4 s, then stands with the command still at
+0.3. At vx 0.4 and 0.5 it keeps walking, at 0.19 and 0.25 m/s over 12 s. The
+controller receives the same command every tick, and the targets stop changing
+when the robot stops. The stall persists with MuJoCo stepped at the training rate
+(200 Hz), with joint friction removed, with armature at the training value
+(0.02), and with the training actuator's 0–20 ms delay and DC-motor torque
+saturation added. NVIDIA's own MuJoCo evaluation script shows the same stall on
+this model. Near 0.3 the distance varies from run to run (0.2–1.4 m in 12 s), so
+command 0.4 m/s or more. Training sets commands with |v| < 0.1 to zero, which does
+not explain the stall at 0.2.
 
 ## Gains
 

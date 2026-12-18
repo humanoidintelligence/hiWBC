@@ -17,6 +17,7 @@
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni)（Mondo Robotics 的两轮轮腿 Beni；只用于仿真，真机自己平衡） | 机身和头部陀螺、投影重力、命令 `vx, wz`、关节位置 / 速度、上一步动作、身体姿态和云台命令；GRU，100 Hz，轮子用速度控制 |
 | `engineai_loco` | [engineai_rl_lab](https://github.com/engineai-robotics/engineai_rl_lab)（众擎 PM01 和 T800 人形，AMP 行走；众擎原生 SDK 的 `RlLabRunner` 部署） | 关节位置 / 速度、上一步动作、陀螺、投影重力各 15 帧（按项排，最早的在前），再接命令 `vx, vy, wz`；1128 维输入，23 关节，100 Hz |
 | `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin（23 关节）和 RP1（28 关节）；[ONNX](https://github.com/Roboparty/roboparty_inference)，GPL-3.0，由 `python -m hiwbc.setup` 从上游下载 | 角速度、投影重力、命令、关节位置 / 速度、上一步动作；堆叠 3 或 10 帧（robolab 训练时的布局） |
+| `agile_loco` | [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE)（NVIDIA；Unitree H2，31 关节；只用于仿真）；LEAPP bundle [`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2)，NVIDIA Open Model License | 角速度、基座四元数、命令 `vx, vy, wz`、全部 31 个关节的位置 / 速度；输入和关节顺序由 bundle 的 YAML 给出，ONNX 输出 5 步历史，每拍送回。用 bundle 的 kp / kd 驱动腿和腰 roll / pitch（14 个） |
 
 **参考动作跟踪**：`ReferenceKind.MOTION_FRAMES`，各项放在 `frames` 中：
 
@@ -36,12 +37,18 @@
 | 控制器 | Policy | 参考 |
 | --- | --- | --- |
 | `sonic` | [GEAR-SONIC](https://github.com/NVlabs/GR00T-WholeBodyControl)（Unitree G1；`default`、`low_latency`、`sonic_v1_1`） | `LATENT`：一个 64 维 motion token，例如来自 VLA。`MOTION_FRAMES`：用于 `g1`、`teleop`（VR 三点）或 `smpl` 编码器模式的未来帧，由编码器转成 token。`VELOCITY`：经过 NVIDIA 的行走 planner，可以附带手部目标 |
+| `anchor` | [Anchor 1](https://github.com/ArchonRobotics/anchor)（Unitree G1；variant `reference`、`reconstructed`；权重 CC BY-NC 4.0，仅限非商用） | `MOTION_FRAMES`：`sparse_pos` `(T, 5, 3)` 和 `sparse_quat` `(T, 5, 4)`（xyzw），骨盆、两腕、两踝在世界系的位姿；关节空间的 `MotionClip` 经 FK 转换。`LATENT`：64 维 token，只有 `reconstructed` variant 接受 |
 
 SONIC 由两个模型组成：编码器把参考映射为 motion token，解码器把 token 加上 10 个 tick 的本体感知历史映射为
 关节动作。`sonic` 遵循 NVIDIA C++ 部署的观测布局，以及每个已发布 checkpoint 的 `observation_config.yaml`。
 它为每个目标返回部署中的逐关节 PD 增益。`SonicController.from_onnx(decoder_path, encoder_path)` 加载已发布的
 ONNX 文件（需要 `onnx` extra）。为了按速度命令行走，`sonic/unitree_g1` profile 像 NVIDIA 的部署一样，加入同一
 发布中的运动学 planner（规划器）：planner 根据命令预测下半身的动作，SONIC 跟踪它。
+
+Anchor 也分编码器和解码器两段，基于 GEAR-SONIC 构建。它的参考是 5 个点（骨盆、两腕、两踝），解码器还读这 5 个点的
+跟踪误差。`reference` variant 用 5 点目标提供这个误差；`reconstructed` variant 只从 token 读，所以只有它接受单独的
+token（`LATENT`）。Anchor 自己的部署在 `reference` 模式下也会拒绝没有目标的 token。Anchor 仓库里的 9 条离线录制
+（Apache-2.0）随 profile 作为行为提供。
 
 跟踪器读取当前 tick 的参考项。`ClipPlayer`（`hiwbc.references`）把 hiRobot 的 `MotionClip` 转成 `sonic`、
 `twist_tracker`、`supermimic` 和 `blinkmimic` 需要的这些项；ASAP 和 BeyondMimic 的 checkpoint，以及 BlinkMimic

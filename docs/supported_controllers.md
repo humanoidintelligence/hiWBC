@@ -19,6 +19,7 @@ robot with garbage, so the tests pin every layout.
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni) (Mondo Robotics' two-wheeled legged Beni; simulation only, the real robot balances itself) | body and head gyro, projected gravity, command `vx, wz`, joint pos / vel, last action, body pose and gimbal commands; a GRU at 100 Hz, wheels velocity-driven |
 | `engineai_loco` | [engineai_rl_lab](https://github.com/engineai-robotics/engineai_rl_lab) (EngineAI's PM01 and T800 humanoids, AMP walk; deployed by EngineAI's native SDK `RlLabRunner`) | 15 frames each of joint pos / vel, last action, gyro and projected gravity (term-major, oldest first), then command `vx, vy, wz`; 1128 inputs, 23 joints, 100 Hz |
 | `roboparty_loco` | [RoboParty](https://github.com/Roboparty) Roboto Origin (23 joints) and RP1 (28); [ONNX](https://github.com/Roboparty/roboparty_inference), GPL-3.0, fetched from upstream by `python -m hiwbc.setup` | ang vel, projected gravity, command, joint pos / vel, last action; 3 or 10 frames stacked (robolab's training layout) |
+| `agile_loco` | [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE) (NVIDIA; Unitree H2, 31 joints; simulation only); the LEAPP bundle [`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2), NVIDIA Open Model License | ang vel, base quaternion, command `vx, vy, wz`, all 31 joint pos / vel; the bundle's YAML gives the inputs and joint order, and the ONNX returns its 5-step histories, fed back each tick. Drives the legs and waist roll / pitch (14) with the bundle's kp / kd |
 
 **Reference-motion tracking** — `ReferenceKind.MOTION_FRAMES`, terms in `frames`:
 
@@ -38,6 +39,7 @@ robot with garbage, so the tests pin every layout.
 | Controller | Policy | Reference |
 | --- | --- | --- |
 | `sonic` | [GEAR-SONIC](https://github.com/NVlabs/GR00T-WholeBodyControl) (Unitree G1; `default`, `low_latency`, `sonic_v1_1`) | `LATENT`: a 64-d motion token, e.g. from a VLA. `MOTION_FRAMES`: future frames for the `g1`, `teleop` (VR 3-point) or `smpl` encoder mode, which the encoder turns into a token. `VELOCITY`: through NVIDIA's locomotion planner, optionally with hand targets |
+| `anchor` | [Anchor 1](https://github.com/ArchonRobotics/anchor) (Unitree G1; variants `reference`, `reconstructed`; weights CC BY-NC 4.0, non-commercial) | `MOTION_FRAMES`: `sparse_pos` `(T, 5, 3)` and `sparse_quat` `(T, 5, 4)` (xyzw), world-frame poses of the pelvis, wrists and ankles; a joint-space `MotionClip` through FK. `LATENT`: a 64-d token, `reconstructed` variant only |
 
 SONIC is two models: an encoder maps the reference to a motion token, and a
 decoder maps the token plus 10 ticks of proprioception history to joint actions.
@@ -49,6 +51,14 @@ files (requires the `onnx` extra). To walk on a velocity command, the
 `sonic/unitree_g1` profile adds the kinematic planner from the same release, as
 NVIDIA's deployment does: the planner predicts lower-body motion from the
 command and SONIC tracks it.
+
+Anchor has the same encoder / decoder split, built from GEAR-SONIC. Its reference is
+five points (pelvis, wrists, ankles), and its decoder also reads the tracking error
+of those points. The `reference` variant feeds that error from the five-point
+targets. The `reconstructed` variant reads it from the token alone, so only that
+variant accepts a bare token (`LATENT`). Anchor's own deployment refuses a token
+without targets in `reference` mode. The nine offline recordings in the Anchor
+repository (Apache-2.0) come with the profile as behaviors.
 
 The trackers consume reference terms for the current tick. `ClipPlayer`
 (`hiwbc.references`) turns a hiRobot `MotionClip` into those terms for `sonic`,

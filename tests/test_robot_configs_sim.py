@@ -18,9 +18,10 @@ from hirobot import Action, ControlMode, make_robot
 from hiwbc import profile_info, robot_configs
 
 #: config -> base height under which it counts as fallen (standing height ~0.11 m for
-#: Beni, 0.75-0.82 m for the humanoids).
+#: Beni, 0.115 m for Microduck, 0.75-0.82 m for the humanoids).
 LOCO = {"mondo_beni_loco": 0.07, "engineai_pm01_loco": 0.5, "engineai_t800_loco": 0.65,
-        "roboparty_rpo_loco": 0.5, "roboparty_rp1_loco": 0.5}
+        "roboparty_rpo_loco": 0.5, "roboparty_rp1_loco": 0.5, "unitree_h2_agile_loco": 0.8,
+        "pollen_microduck_loco": 0.08}
 
 
 def _open(name):
@@ -54,7 +55,10 @@ def test_stands_then_walks(name):
         dt = float(robot.dt)
         zs = []
         # RP1 stands in place for ~2 s after vx 0.3 starts, then walks (0.48 m in 4 s).
-        for cmd, seconds in (((0.0, 0.0, 0.0), 2.0), ((0.3, 0.0, 0.0), 4.0)):
+        # H2 AGILE stalls at vx 0.3 in MuJoCo after ~0.4 m (docs/guides/locomotion.md
+        # #agile_loco), so it walks at vx 0.5 (1.0 m in 4 s).
+        vx = 0.5 if name == "unitree_h2_agile_loco" else 0.3
+        for cmd, seconds in (((0.0, 0.0, 0.0), 2.0), ((vx, 0.0, 0.0), 4.0)):
             start = np.asarray(robot.get_observation().base_position[:2]).copy()
             for _ in range(round(seconds / dt)):
                 robot.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.asarray(cmd)))
@@ -63,7 +67,7 @@ def test_stands_then_walks(name):
     finally:
         robot.disconnect()
     assert min(zs) > LOCO[name], f"{name}: base dropped to {min(zs):.3f} m"
-    assert moved > 0.3, f"{name}: moved {moved:.2f} m in 4 s at vx 0.3"
+    assert moved > 0.3, f"{name}: moved {moved:.2f} m in 4 s at vx {vx}"
 
 
 def test_rp1_header_names_the_override():

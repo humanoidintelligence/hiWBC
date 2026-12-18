@@ -56,9 +56,10 @@ hiWBC/
 │   │   ├── _tracker.py      # shared base of the four *_tracker controllers
 │   │   ├── echo/            # dependency-free stub: holds the default pose
 │   │   ├── unitree_loco/    # controller_unitree_loco.py: velocity-command locomotion
-│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/
+│   │   ├── smooth_loco/  amo_loco/  microduck_loco/  beni_loco/  engineai_loco/  roboparty_loco/  agile_loco/
 │   │   ├── asap_tracker/  twist_tracker/  beyondmimic_tracker/  protomotions_tracker/  kungfubot_tracker/
 │   │   ├── supermimic/  blinkmimic/  manager_policy/   # manager_policy: experimental, undocumented
+│   │   ├── anchor/          # controller_anchor.py: five-point targets → token → decoder
 │   │   └── sonic/           # controller_sonic.py (encoder → token → decoder) + planner_sonic.py
 │   └── configs/             # everything bound to a robot, shipped with the package
 │       ├── <controller>/<robot>.py  # profiles: trained values + checkpoint loading (hiwbc.load)

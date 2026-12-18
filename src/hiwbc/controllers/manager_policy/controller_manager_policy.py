@@ -38,9 +38,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from ...controller import Controller
-from ...math_utils import gravity_orientation
+from ...math_utils import gravity_orientation, quat_mul
 from ...registry import register_controller
-from ...types import ControllerState, Reference, ReferenceKind
+from ...types import BehaviorSpec, ControllerState, Reference, ReferenceKind, ReferenceSource
+from .._tracker import heading_align, motion_anchor_ori_b, require_frames, torso_quat, waist_chain
 
 __all__ = [
     "REQUIRED_KEYS",
@@ -116,9 +117,22 @@ def parse_metadata(meta: Mapping[str, str]) -> ManagerSpec:
     Lists are comma-separated; an entry that is itself a list (a ``[min, max]``
     clip, a per-dimension scale) is ``;``-separated. Numbers are written with 3
     decimals, booleans and integers included (``1.000``, ``0.000``).
+
+    The four ``observation_terms_*`` keys are all required, except that an export
+    with none of them is read as scale 1, no clip and no history for every term:
+    that is the format of the older whole_body_tracking (BeyondMimic) exporter. An
+    export with only some of them is refused.
     """
     missing = [k for k in REQUIRED_KEYS if k not in meta]
-    if missing:
+    if missing and sorted(missing) == sorted(_PER_TERM):
+        # Older whole_body_tracking exports (the released BeyondMimic G1 checkpoints)
+        # write no per-term keys; that exporter had no per-term scale, clip or history.
+        n = len(_csv(meta, "observation_names"))
+        meta = {**meta, "observation_terms_scale": ",".join(["1"] * n),
+                "observation_terms_clip": ",".join(["-inf;inf"] * n),
+                "observation_terms_history_length": ",".join(["0"] * n),
+                "observation_terms_flatten_history_dim": ",".join(["1"] * n)}
+    elif missing:
         raise MetadataError(f"metadata is missing required key(s) {missing}")
     joints = tuple(n.removesuffix("_joint") for n in _csv(meta, "joint_names"))
     if not joints or len(set(joints)) != len(joints):
@@ -265,6 +279,25 @@ def _twist_command(ctrl, state, reference):
     return cmd
 
 
+# mjlab's tracking task (tasks/tracking/tracking_env_cfg.py actor_terms, command "motion").
+# The reference comes in reference.frames, as for the other trackers: the baked-motion
+# behavior below fills it, or any upstream that computes the same quantities.
+def _frame(name):
+    def fn(ctrl, state, reference):
+        (x,) = require_frames(reference.frames, name)
+        return x
+    return fn
+
+
+#: The motion command: reference ``joint_pos`` then ``joint_vel`` (mdp/commands.py ``command``).
+register_obs_term("command", dim=lambda c: 2 * c.num_actions, command="motion")(_frame("command"))
+#: Reference anchor position in the robot anchor frame (3).
+register_obs_term("motion_anchor_pos_b", dim=3, command="motion")(_frame("motion_anchor_pos_b"))
+#: Reference anchor orientation in the robot anchor frame: rotation-matrix columns 0-1 (6),
+#: see :func:`hiwbc.controllers._tracker.motion_anchor_ori_b`.
+register_obs_term("motion_anchor_ori_b", dim=6, command="motion")(_frame("motion_anchor_ori_b"))
+
+
 # ----- controller --------------------------------------------------------------
 class ManagerPolicyController(Controller):
     """A manager-based export, laid out from its metadata.
@@ -282,9 +315,21 @@ class ManagerPolicyController(Controller):
             ``action_scale`` (each optional), e.g. with full-precision values (the
             export rounds to 3 decimals). Each must agree with the metadata within
             that rounding.
-    """
+        motion_fn: for a tracking export (``command_names`` has ``motion``) that
+            carries its motion: ``motion_fn(time_step) -> {joint_pos, joint_vel,
+            body_quat_w}``, the reference the model outputs for that frame
+            (``body_quat_w`` [w, x, y, z] per ``body_names`` entry). Enables the
+            behavior ``motion_name``.
+        motion_name: behavior name of the carried motion.
+        motion_frames: frames in the carried motion.
+        waist_axes: ``(joint, axis)`` chain from the base to the anchor body, for
+            the robot anchor orientation when ``state.extra["torso_quat"]`` is not
+            given (G1: ``beyondmimic_tracker``'s ``G1_WAIST_AXES``).
 
-    accepts = (ReferenceKind.VELOCITY,)
+    A velocity export (``twist``) accepts ``VELOCITY``; a tracking export
+    (``motion``) accepts ``MOTION_FRAMES``, with ``command``, ``motion_anchor_ori_b``
+    and, if observed, ``motion_anchor_pos_b`` in ``reference.frames``.
+    """
 
     def __init__(
         self,
@@ -297,8 +342,14 @@ class ManagerPolicyController(Controller):
         control_dt: float = 0.02,
         joint_table: Mapping[str, Sequence[float]] | None = None,
         velocity_limits: Sequence[Sequence[float]] | None = None,
+        motion_fn: Callable[[int], Mapping[str, np.ndarray]] | None = None,
+        motion_name: str | None = None,
+        motion_frames: int | None = None,
+        waist_axes: Sequence[tuple[str, int]] = (),
     ) -> None:
         spec = parse_metadata(metadata)
+        tracking = "motion" in spec.command_names
+        self.accepts = (ReferenceKind.MOTION_FRAMES,) if tracking else (ReferenceKind.VELOCITY,)
         if robot_joint_names is not None:
             unknown = [n for n in spec.joint_names if n not in set(robot_joint_names)]
             if unknown:
@@ -319,10 +370,30 @@ class ManagerPolicyController(Controller):
             num_actions=len(spec.joint_names), default_pos=table["default_pos"],
             action_scale=table["action_scale"], action_clip=None, action_beta=1.0,
             joint_names=spec.joint_names, kp=table["kp"], kd=table["kd"],
-            control_dt=control_dt, stand_command=(0.0, 0.0, 0.0),
-            velocity_limits=velocity_limits,
+            control_dt=control_dt, stand_command=None if tracking else (0.0, 0.0, 0.0),
+            velocity_limits=None if tracking else velocity_limits,
         )
         self.spec = spec
+        self._motion_fn = motion_fn
+        self.motion_name = motion_name
+        self.motion_frames = motion_frames
+        self.anchor_body_index: int | None = None
+        self.start_pos: np.ndarray | None = None
+        self._waist = waist_chain(spec.joint_names, waist_axes)
+        if motion_fn is not None:
+            if not tracking:
+                raise MetadataError("motion_fn given for an export without a 'motion' command")
+            if not motion_name or not motion_frames or motion_frames < 1:
+                raise ValueError("motion_fn needs motion_name and motion_frames >= 1")
+            bodies = _csv(metadata, "body_names") if "body_names" in metadata else []
+            anchor = str(metadata.get("anchor_body_name", ""))
+            if anchor not in bodies:
+                raise MetadataError(f"anchor_body_name {anchor!r} is not in body_names {bodies}")
+            self.anchor_body_index = bodies.index(anchor)
+            self.start_pos = np.asarray(motion_fn(0)["joint_pos"], np.float32).reshape(-1)
+            if self.start_pos.shape != (self.num_actions,):
+                raise MetadataError(f"the motion has {self.start_pos.size} joints, "
+                                    f"the policy {self.num_actions}")
         self.imu_offset = np.asarray(imu_offset, np.float64).reshape(3)
         self._forward_fn = forward_fn
         self._terms: list[tuple[TermSpec, ObsTerm, int]] = []
@@ -380,6 +451,75 @@ class ManagerPolicyController(Controller):
 
     def forward(self, obs: np.ndarray) -> np.ndarray:
         return self._forward_fn(obs)
+
+    # ----- behavior: the motion a tracking export carries ------------------------
+    @property
+    def behaviors(self) -> list[BehaviorSpec]:
+        if self._motion_fn is None:
+            return []
+        needs = (" Needs base_lin_vel in the state."
+                 if any(t.name == "base_lin_vel" for t in self.spec.terms) else "")
+        return [BehaviorSpec(
+            name=self.motion_name,
+            description=(f"Play the motion trained into this checkpoint "
+                         f"({(self.motion_frames - 1) * self.control_dt:g} s).{needs}"),
+            start_pos=tuple(float(x) for x in self.start_pos),
+        )]
+
+    def start_behavior(self, name: str, **args) -> ReferenceSource:
+        if self._motion_fn is None or name != self.motion_name:
+            return super().start_behavior(name, **args)
+        if args:
+            raise TypeError(f"behavior {name!r} takes no arguments, got {sorted(args)}")
+        self.reset()
+        return _CarriedMotion(self)
+
+    def torso_quat(self, state: ControllerState) -> np.ndarray:
+        """Robot anchor orientation [x, y, z, w]: ``extra["torso_quat"]`` or base + waist joints."""
+        return torso_quat(state, self._waist)
+
+
+class _CarriedMotion:
+    """Plays a tracking export's own motion, frame ``k`` at tick ``k``.
+
+    This is mjlab's timing: the observation is computed after the motion command
+    advanced (``envs/manager_based_rl_env.py`` ``step``: command, then
+    observation), and a reset observes frame 0 with ``actions`` zero. After the
+    last frame it holds that frame (the export clamps ``time_step``) and is done.
+
+    The reference anchor is turned, yaw only, so its heading matches the robot
+    anchor's at the first tick (unitree_rl_mjlab ``State_Mimic`` ``init_quat``):
+    mjlab starts the robot on the motion's first frame, where the two coincide.
+    ``motion_anchor_pos_b`` is zero: hiWBC has no torso position estimate (the
+    BeyondMimic deployments do the same).
+    """
+
+    def __init__(self, ctrl: ManagerPolicyController) -> None:
+        self._ctrl = ctrl
+        self._t = 0
+        self._align: np.ndarray | None = None
+
+    @property
+    def done(self) -> bool:
+        return self._t >= self._ctrl.motion_frames
+
+    def next(self, state: ControllerState) -> Reference:
+        c = self._ctrl
+        t = min(self._t, c.motion_frames - 1)
+        out = c._motion_fn(t)
+        anchor = np.asarray(out["body_quat_w"], np.float64).reshape(-1, 4)[c.anchor_body_index]
+        anchor = anchor[[1, 2, 3, 0]]   # wxyz -> xyzw
+        robot = c.torso_quat(state)
+        if self._align is None:
+            self._align = heading_align(robot, anchor)
+        frames = {
+            "command": np.concatenate([np.asarray(out["joint_pos"]).reshape(-1),
+                                       np.asarray(out["joint_vel"]).reshape(-1)]).astype(np.float32),
+            "motion_anchor_pos_b": np.zeros(3, np.float32),
+            "motion_anchor_ori_b": motion_anchor_ori_b(robot, quat_mul(self._align, anchor)),
+        }
+        self._t += 1
+        return Reference(ReferenceKind.MOTION_FRAMES, frames=frames, extra={"time_step": t})
 
 
 @register_controller("manager_policy")

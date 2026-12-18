@@ -142,7 +142,11 @@ def _file_item(profile: str, options: dict, path: Path) -> Item:
             item.fix["origin"] = src.origin
         if src.note:
             item.fix["note"] = src.note
-        if not src.auto:
+        if not src.auto and src.url and src.url.rsplit("/", 1)[-1] != path.name:
+            # The URL is an archive holding the file: MANUAL says how to unpack it.
+            item.fix["how"] = MANUAL.get(profile, "download and unpack it by hand").replace(
+                "<url>", src.url)
+        elif not src.auto:
             item.fix["how"] = (f"{MANUAL.get(profile, 'download it by hand')}; e.g. "
                                f"curl -fL --create-dirs -o {path} {src.url}")
     else:

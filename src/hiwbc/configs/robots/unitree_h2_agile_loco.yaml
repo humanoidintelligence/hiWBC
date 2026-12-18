@@ -1,0 +1,38 @@
+# NVIDIA's WBC-AGILE velocity policy on the Unitree H2 (31 joints) in MuJoCo (hiRobot's
+# `sim` extra, hiWBC's `onnx` extra). Simulation only.
+#   needs hiRobot 0.0.17 or later (robots/unitree_h2_mujoco)
+#   model:  hirobot assets fetch unitree_h2
+#   policy: nvidia/agile_wbc_unitree_h2 (NVIDIA Open Model License), the three
+#           agile_velocity.* files under ~/.cache/hiwbc/agile or $HIWBC_AGILE_MODELS;
+#           `python -m hiwbc.setup unitree_h2_agile_loco` fetches them.
+# The policy drives the 12 leg joints, waist roll and waist pitch at 50 Hz and sends
+# their gains each tick; waist yaw, arms and head are direct joints held under PD
+# (docs/guides/locomotion.md#agile_loco).
+defaults: [robots/unitree_h2_mujoco]
+
+assembly:
+  parts:
+    body:
+      overrides:
+        model:
+          # unitree_mujoco's scene.xml: h2_mujoco.xml with a floor that collides (the
+          # body file's h2_mujoco.xml has none; hiRobot's default floor is drawn only)
+          mjcf: ~/.cache/hirobot/assets/unitree_mujoco/unitree_robots/h2/scene.xml
+          # start in the policy's default pose (H2 SDK order; knees 0.3, ankles -0.2)
+          home: [-0.1, 0, 0, 0.3, 0, -0.2, -0.1, 0, 0, 0.3, 0, -0.2,
+                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+sim:
+  fixed_base: []           # free on the floor
+  base_height: {body: 1.04}   # feet on the floor in the default pose (lowest point 1.035 m below the pelvis)
+  realtime: false
+  ramp_seconds: 0.0        # the policy balances from the first tick
+
+layers:
+  - type: wbc
+    profile: agile_loco/unitree_h2
+    start_seconds: 0.0
+    # waist yaw, the 14 arm joints, head pitch / yaw (direct_joints order): the
+    # training gains (the bundle's default_joint_stiffness / damping)
+    direct_kp: [300, 90, 60, 20, 60, 4, 4, 4, 90, 60, 20, 60, 4, 4, 4, 100, 100]
+    direct_kd: [5, 2, 1, 0.4, 1, 0.2, 0.2, 0.2, 2, 1, 0.4, 1, 0.2, 0.2, 0.2, 5, 5]

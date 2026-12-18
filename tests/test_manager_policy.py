@@ -166,9 +166,13 @@ def test_clip_then_scale_then_history():
 
 
 def test_command_term_depends_on_command_names():
-    meta = _meta(("command",), command_names="motion")
+    meta = _meta(("command",), command_names="base_velocity_unknown")
     with pytest.raises(MetadataError, match=r"\['command'\] have no registered"):
         _ctrl(meta, 3)
+    # the same name is 3 values for twist and 2 x joints for motion
+    assert _ctrl(_meta(("command",)), 3).observation_layout == [("command", 3, 1)]
+    assert _ctrl(_meta(("command",), command_names="motion"), 4).observation_layout == [
+        ("command", 4, 1)]
 
 
 def test_registered_term_for_a_command_takes_precedence(monkeypatch):
@@ -250,6 +254,138 @@ def test_joint_table_override_must_agree_with_metadata_rounding():
     np.testing.assert_allclose(ctrl.action_scale, [0.3506614] * 2)
     with pytest.raises(ValueError, match="disagrees"):
         _ctrl(_meta(), 15, joint_table={"action_scale": [0.4, 0.4]})
+
+
+# ----- tracking task (command "motion") ---------------------------------------------
+_TRACK = ("command", "motion_anchor_pos_b", "motion_anchor_ori_b", "base_ang_vel", "joint_pos",
+          "joint_vel", "actions")
+
+
+def _track_meta(terms=_TRACK, **over):
+    over = {"command_names": "motion", "anchor_body_name": "torso_link",
+            "body_names": "pelvis,torso_link", **over}
+    return _meta(terms, **over)
+
+
+def _yaw(a):
+    return np.array([0, 0, np.sin(a / 2), np.cos(a / 2)])
+
+
+def _motion(calls=None, frames=3):
+    """A carried motion whose frame t has joint_pos [t, 10 t], joint_vel [-t, -10 t] and
+    torso heading 0.1 t (pelvis identity), body_quat_w [w, x, y, z]."""
+    def fn(t):
+        if calls is not None:
+            calls.append(t)
+        t = min(t, frames - 1)
+        q = _yaw(0.1 * t)[[3, 0, 1, 2]]
+        return {"joint_pos": np.array([t, 10.0 * t]), "joint_vel": np.array([-t, -10.0 * t]),
+                "body_quat_w": np.array([[1.0, 0, 0, 0], q])}
+    return fn
+
+
+def test_tracking_export_accepts_motion_frames_and_has_no_stand_command():
+    ctrl = _ctrl(_track_meta(), 4 + 3 + 6 + 3 + 2 + 2 + 2)
+    assert ctrl.accepts == (ReferenceKind.MOTION_FRAMES,)
+    assert ctrl.stand_command is None and ctrl.behaviors == []
+    assert _ctrl(_meta(), 15).accepts == (ReferenceKind.VELOCITY,)
+    with pytest.raises(ValueError, match="accepts"):
+        ctrl.step(_state(), _ref())
+
+
+def test_tracking_terms_in_metadata_order_from_frames():
+    ctrl = _ctrl(_track_meta(), 22)
+    frames = {"command": np.arange(4.0), "motion_anchor_pos_b": [10.0, 11, 12],
+              "motion_anchor_ori_b": np.arange(20.0, 26)}
+    obs = ctrl.observe(_state(), Reference(ReferenceKind.MOTION_FRAMES, frames=frames))
+    np.testing.assert_allclose(obs, [0, 1, 2, 3, 10, 11, 12, 20, 21, 22, 23, 24, 25,
+                                     1, 2, 3, 1, 10, 1, -1, 0, 0])
+    del frames["motion_anchor_pos_b"]
+    with pytest.raises(ValueError, match="motion_anchor_pos_b"):
+        ctrl.observe(_state(), Reference(ReferenceKind.MOTION_FRAMES, frames=frames))
+
+
+def test_motion_anchor_ori_b_is_the_first_two_columns():
+    from hiwbc.controllers._tracker import motion_anchor_ori_b
+
+    # reference turned +90 deg about z from the robot: R = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    np.testing.assert_allclose(motion_anchor_ori_b(_yaw(0.3), _yaw(0.3 + np.pi / 2)),
+                               [0, -1, 1, 0, 0, 0], atol=1e-6)
+    # about y by 90 deg: R = [[0, 0, 1], [0, 1, 0], [-1, 0, 0]]
+    qy = np.array([0, np.sin(np.pi / 4), 0, np.cos(np.pi / 4)])
+    np.testing.assert_allclose(motion_anchor_ori_b([0, 0, 0, 1.0], qy), [0, 0, 0, 1, -1, 0],
+                               atol=1e-6)
+
+
+def test_carried_motion_observes_frame_k_at_tick_k_and_aligns_heading():
+    calls = []
+    ctrl = _ctrl(_track_meta(), 22, motion_fn=_motion(calls), motion_name="dance",
+                 motion_frames=3)
+    (spec,) = ctrl.behaviors
+    assert spec.name == "dance" and spec.start_pos == (0.0, 0.0)
+    src = ctrl.start_behavior("dance")
+    # robot heading 1.0, waist unknown -> torso_quat from extra; motion heading 0.1 t
+    seen = []
+    while not src.done:
+        state = _state()
+        state.extra["torso_quat"] = _yaw(1.0 + 0.05 * len(seen))
+        ref = src.next(state)
+        obs = ctrl.step(state, ref) and ctrl.observe(state, ref)
+        seen.append((ref.extra["time_step"], ref.frames["command"].tolist(),
+                     ref.frames["motion_anchor_ori_b"]))
+    assert [s[0] for s in seen] == [0, 1, 2]
+    assert [s[1] for s in seen] == [[0, 0, 0, 0], [1, 10, -1, -10], [2, 20, -2, -20]]
+    # aligned at tick 0: relative yaw at tick k is 0.1 k - 0.05 k = 0.05 k
+    for k, (_, _, ori) in enumerate(seen):
+        c, s = np.cos(0.05 * k), np.sin(0.05 * k)
+        np.testing.assert_allclose(ori, [c, -s, s, c, 0, 0], atol=1e-6)
+    np.testing.assert_array_equal(ref.frames["motion_anchor_pos_b"], 0)
+    assert obs.shape == (22,)
+
+
+def test_carried_motion_starts_with_zero_actions_and_torso_from_waist():
+    meta = _track_meta(joint_names="waist_yaw_joint,right_knee_joint")
+    ctrl = _ctrl(meta, 22, fn=lambda o: np.ones(2, np.float32), motion_fn=_motion(),
+                 motion_name="m", motion_frames=3, waist_axes=(("waist_yaw", 2),))
+    ctrl.step(_state(), Reference(ReferenceKind.MOTION_FRAMES, frames={
+        "command": np.zeros(4), "motion_anchor_pos_b": np.zeros(3),
+        "motion_anchor_ori_b": np.zeros(6)}))
+    assert ctrl._last_action.any()
+    ctrl.start_behavior("m")
+    np.testing.assert_array_equal(ctrl._last_action, 0)
+    state = ControllerState(dof_pos=np.array([0.4, 0], np.float32), dof_vel=np.zeros(2, np.float32),
+                            base_quat=_yaw(0.2).astype(np.float32),
+                            base_ang_vel=np.zeros(3, np.float32))
+    np.testing.assert_allclose(ctrl.torso_quat(state), _yaw(0.6), atol=1e-7)
+
+
+def test_motion_fn_needs_a_tracking_export_and_its_anchor_body():
+    with pytest.raises(MetadataError, match="without a 'motion' command"):
+        _ctrl(_meta(), 15, motion_fn=_motion(), motion_name="m", motion_frames=3)
+    with pytest.raises(MetadataError, match="anchor_body_name"):
+        _ctrl(_track_meta(anchor_body_name="head"), 22, motion_fn=_motion(), motion_name="m",
+              motion_frames=3)
+
+
+def test_motion_length_is_where_the_reference_stops_changing():
+    from hiwbc.configs.manager_policy.unitree_g1 import motion_length
+
+    assert motion_length(_motion(frames=7)) == 7
+    assert motion_length(_motion(frames=1)) == 1
+
+
+def test_legacy_export_without_per_term_keys_reads_as_plain_terms():
+    meta = _track_meta()
+    for key in ("observation_terms_scale", "observation_terms_clip",
+                "observation_terms_history_length", "observation_terms_flatten_history_dim"):
+        del meta[key]
+    spec = parse_metadata(meta)
+    assert [t.name for t in spec.terms] == list(_TRACK)
+    assert all(t.scale == 1 and t.clip == (-np.inf, np.inf) and t.history_length == 0
+               for t in spec.terms)
+    meta["observation_terms_scale"] = ",".join(["1.000"] * len(_TRACK))
+    with pytest.raises(MetadataError, match="missing required key"):
+        parse_metadata(meta)
 
 
 # ----- profile and registry ----------------------------------------------------------------

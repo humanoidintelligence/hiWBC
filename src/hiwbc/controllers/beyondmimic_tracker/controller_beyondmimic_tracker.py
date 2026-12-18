@@ -27,22 +27,17 @@ from collections.abc import Callable
 
 import numpy as np
 
-from ...math_utils import matrix_from_quat, quat_mul, subtract_frame_transforms_rot
+from ...math_utils import quat_mul
 from ...registry import register_controller
 from ...types import BehaviorSpec, ControllerState, Reference, ReferenceKind, ReferenceSource
-from .._tracker import TrackerBase, require_frames
-
-
-def _axis_quat(axis: int, angle: float) -> np.ndarray:
-    q = np.zeros(4)
-    q[axis], q[3] = np.sin(angle / 2), np.cos(angle / 2)
-    return q
-
-
-def _yaw(q: np.ndarray) -> float:
-    """Heading of a [x, y, z, w] quaternion (z of extrinsic xyz Euler angles)."""
-    x, y, z, w = q
-    return float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+from .._tracker import (
+    TrackerBase,
+    heading_align,
+    motion_anchor_ori_b,
+    require_frames,
+    torso_quat,
+    waist_chain,
+)
 
 
 class BeyondMimicTrackerController(TrackerBase):
@@ -76,12 +71,9 @@ class BeyondMimicTrackerController(TrackerBase):
         self.anchor_body_index = anchor_body_index
         if motion_fn is not None and (not motion_name or not motion_frames or anchor_body_index is None):
             raise ValueError("motion_fn needs motion_name, motion_frames and anchor_body_index")
-        names = self.joint_names or ()
-        # Waist axes: (joint_name, axis). Rebuilds the base quaternion seen by the policy
-        # after removing those joints' contribution (G1-specific; G1 values in the
-        # ``beyondmimic_tracker/unitree_g1`` profile).
-        self._waist = [(names.index(j), a) for j, a in waist_axes if j in names]
-        self._waist_complete = bool(waist_axes) and len(self._waist) == len(waist_axes)
+        # Waist axes: (joint_name, axis), the chain from the base to the torso
+        # (G1-specific; G1 values in the ``beyondmimic_tracker/unitree_g1`` profile).
+        self._waist = waist_chain(self.joint_names, waist_axes)
         self._time_step: int | None = None   # frame of the forward running this tick
         self._motion_out: dict | None = None  # outputs of the last motion forward
         self.start_pos = None
@@ -168,16 +160,7 @@ class BeyondMimicTrackerController(TrackerBase):
 
     def torso_quat(self, state: ControllerState) -> np.ndarray:
         """Robot anchor orientation [x, y, z, w]: ``extra["torso_quat"]`` or base + waist joints."""
-        q = state.extra.get("torso_quat")
-        if q is not None:
-            return np.asarray(q, np.float64)
-        if not self._waist_complete:
-            raise ValueError("torso orientation needs state.extra['torso_quat'] or waist_axes "
-                             "whose joints are all in joint_names")
-        q = np.asarray(state.base_quat, np.float64)
-        for idx, axis in self._waist:
-            q = quat_mul(q, _axis_quat(axis, float(state.dof_pos[idx])))
-        return np.asarray(q, np.float64)
+        return torso_quat(state, self._waist)
 
 
 class _BakedMotion:
@@ -198,13 +181,12 @@ class _BakedMotion:
         anchor = np.asarray(out["body_quat_w"], np.float64).reshape(-1, 4)[c.anchor_body_index][[1, 2, 3, 0]]
         if self._align is None:
             # Turn the motion's first heading onto the robot's base heading, yaw only.
-            self._align = _axis_quat(2, _yaw(np.asarray(state.base_quat, np.float64)) - _yaw(anchor))
-        anchor = quat_mul(self._align, anchor)
-        ori = subtract_frame_transforms_rot(c.torso_quat(state), anchor)
+            self._align = heading_align(state.base_quat, anchor)
         frames = {
             "command": np.concatenate([np.asarray(out["joint_pos"]).reshape(-1),
                                        np.asarray(out["joint_vel"]).reshape(-1)]).astype(np.float32),
-            "motion_anchor_ori_b": matrix_from_quat(ori)[:, :2].reshape(-1),
+            "motion_anchor_ori_b": motion_anchor_ori_b(c.torso_quat(state),
+                                                       quat_mul(self._align, anchor)),
         }
         if not c.without_state_estimator:
             if state.base_lin_vel is None:

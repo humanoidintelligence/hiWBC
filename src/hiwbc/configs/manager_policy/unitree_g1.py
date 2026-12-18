@@ -17,9 +17,19 @@ what the export does not record:
   agree with the file's metadata to within that rounding, so a policy trained with
   other values is refused rather than run with the wrong ones.
 
+A tracking export (``Mjlab-Tracking-Flat-Unitree-G1`` and its No-State-Estimation
+variant) carries its motion: it has a second input ``time_step`` and outputs the
+reference for that frame. The motion is a behavior (``motion_name``, default
+``motion``; ``dance`` for the ``dance`` variants), played as
+:mod:`hiwbc.controllers.manager_policy` describes, with the torso orientation from
+the base and the waist joints when the state has no ``extra["torso_quat"]``. Its
+length is measured from the file. The released BeyondMimic G1 checkpoints
+(``beyondmimic_tracker/unitree_g1``) load the same way.
+
 There are no published mjlab G1 weights: train one with mjlab, export it and pass
-``path=``, or put it at ``$HIWBC_MJLAB_MODELS/g1_velocity.onnx`` (default
-``~/.cache/hiwbc/mjlab``).
+``path=``, or put it in ``$HIWBC_MJLAB_MODELS`` (default ``~/.cache/hiwbc/mjlab``)
+under the variant's file name (``g1_velocity.onnx``, ``g1_tracking_dance.onnx``,
+``g1_tracking_dance_wose.onnx``).
 """
 
 from __future__ import annotations
@@ -33,6 +43,7 @@ from ...controllers.manager_policy import ManagerPolicyController, MetadataError
 from ...registry import register_profile
 from ...runtime import load_onnx_runner, read_onnx_metadata
 from .._common import checkpoint, files_info
+from ..beyondmimic_tracker.unitree_g1 import G1_WAIST_AXES
 from ..echo.default import G1_29
 
 #: IMU site of mjlab's G1 in the pelvis frame (m).
@@ -83,6 +94,10 @@ VARIANTS = {
     # The G1 velocity task (Mjlab-Velocity-Flat-Unitree-G1); other registered tasks
     # load the same way with path=.
     "default": {"checkpoint": "g1_velocity.onnx"},
+    # The G1 tracking task (Mjlab-Tracking-Flat-Unitree-G1) trained on LAFAN1
+    # dance1_subject2; "_wose" is the No-State-Estimation task.
+    "dance": {"checkpoint": "g1_tracking_dance.onnx", "motion": "dance"},
+    "dance_wose": {"checkpoint": "g1_tracking_dance_wose.onnx", "motion": "dance"},
 }
 
 
@@ -90,13 +105,52 @@ def _path(v: dict, options: dict) -> str:
     return options["path"] or os.path.join(MJLAB_MODELS, v["checkpoint"])
 
 
+def motion_length(run, limit: int = 1 << 22) -> int:
+    """Frames in an export's carried motion: one past the first ``time_step`` whose
+    reference equals the last one (the export clamps ``time_step`` to the last frame)."""
+    def ref(t):
+        out = run(t)
+        return np.concatenate([np.asarray(out[k], np.float64).reshape(-1)
+                               for k in ("joint_pos", "joint_vel", "body_quat_w")])
+
+    last = ref(limit)
+    lo, hi = 0, limit   # ref(hi) == last; find the smallest such t
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if np.array_equal(ref(mid), last):
+            hi = mid
+        else:
+            lo = mid + 1
+    if lo >= limit:
+        raise MetadataError(f"the carried motion does not end within {limit} frames")
+    return lo + 1
+
+
+def _tracking_runners(path, obs_dim: int, providers):
+    """``(forward_fn, motion_fn)`` for a tracking export: inputs ``obs`` and ``time_step``."""
+    from ..beyondmimic_tracker.unitree_g1 import motion_runner
+
+    zeros = np.zeros(obs_dim, np.float32)
+    run = motion_runner(path, providers)
+    forward = load_onnx_runner(path, input_names=["obs"], output_name="actions",
+                               extra_inputs={"time_step": np.zeros((1, 1))}, providers=providers)
+    return forward, lambda t: run(zeros, t)
+
+
 def build(v: dict, options: dict) -> ManagerPolicyController:
     path = checkpoint(_path(v, options))
     meta, inputs, outputs = read_onnx_metadata(path)
-    if list(inputs) != ["obs"] or len(outputs) != 1:
-        raise MetadataError(f"{path}: expected one input 'obs' and one output, got "
-                            f"inputs {list(inputs)}, outputs {list(outputs)}")
-    obs_dim, act_dim = inputs["obs"][-1], next(iter(outputs.values()))[-1]
+    # A velocity export: one input "obs", one output. A tracking export (mjlab
+    # tasks/tracking/rl/runner.py): inputs "obs", "time_step"; outputs "actions" and
+    # the carried motion's reference at that time_step.
+    tracking = (sorted(inputs) == ["obs", "time_step"]
+                and {"actions", "joint_pos", "joint_vel", "body_quat_w"} <= set(outputs))
+    if not tracking and (list(inputs) != ["obs"] or len(outputs) != 1):
+        raise MetadataError(f"{path}: expected one input 'obs' and one output, or a tracking "
+                            f"export (obs, time_step -> actions, joint_pos, joint_vel, "
+                            f"body_quat_w, ...); got inputs {list(inputs)}, outputs {list(outputs)}")
+    obs_dim = inputs["obs"][-1]
+    act_dim = (outputs["actions"] if tracking else next(iter(outputs.values())))[-1]
     # Use mjlab's full-precision G1 constants where the file's joints are the G1 (in
     # any order) and its values round to them; otherwise the metadata's own values.
     table = {}
@@ -108,10 +162,21 @@ def build(v: dict, options: dict) -> ManagerPolicyController:
             got = np.array([float(x) for x in meta.get(rounded, "").split(",")])
             if got.shape == full.shape and np.allclose(got, full, rtol=0, atol=6e-4):
                 table[key] = full
+    motion = {}
+    if tracking:
+        forward, motion_fn = _tracking_runners(path, obs_dim, options["providers"])
+        motion = {"motion_fn": motion_fn, "motion_frames": motion_length(motion_fn),
+                  "motion_name": options["motion_name"] or v.get("motion", "motion"),
+                  "waist_axes": G1_WAIST_AXES}
+    else:
+        forward = load_onnx_runner(path, input_names=["obs"], providers=options["providers"])
+    # An export without the per-term keys is from the older whole_body_tracking
+    # (IsaacLab) exporter, whose base_lin_vel is the root link's velocity, not an IMU's.
+    legacy = "observation_terms_scale" not in meta
     ctrl = ManagerPolicyController(
-        metadata=meta, obs_dim=obs_dim, robot_joint_names=G1_29, imu_offset=G1_IMU_IN_PELVIS,
-        control_dt=1.0 / options["control_hz"], joint_table=table,
-        forward_fn=load_onnx_runner(path, input_names=["obs"], providers=options["providers"]),
+        metadata=meta, obs_dim=obs_dim, robot_joint_names=G1_29,
+        imu_offset=(0.0, 0.0, 0.0) if legacy else G1_IMU_IN_PELVIS,
+        control_dt=1.0 / options["control_hz"], joint_table=table, forward_fn=forward, **motion,
     )
     if act_dim != ctrl.num_actions:
         raise MetadataError(f"{path}: the model outputs {act_dim} actions for "
@@ -124,7 +189,8 @@ register_profile(
     "manager_policy/unitree_g1",
     build=build,
     variants=VARIANTS,
-    default_options={"path": None, "control_hz": 50, "full_precision": True, "providers": None},
+    default_options={"path": None, "control_hz": 50, "full_precision": True, "providers": None,
+                     "motion_name": None},
     description="A G1 policy exported by mjlab, observation laid out from its metadata",
     info=lambda v, o: files_info("", _path(v, o)),
 )

@@ -109,6 +109,18 @@ SONIC = {rel: Source(_SONIC + rel, sha, size, _SONIC_LICENSE) for rel, sha, size
      "39b553e197f62f077975ba38512bc04781a3fc37c2af7c6756e04629f760edea", 773952989),
 )}
 
+# ----- WBC-AGILE H2 velocity policy (nvidia/agile_wbc_unitree_h2 on the Hub) ----------------
+_AGILE_H2 = ("https://huggingface.co/nvidia/agile_wbc_unitree_h2/resolve/"
+             "222da1dfecdb708fb77a64096451ce162feec2da/")
+AGILE_H2 = {rel: Source(_AGILE_H2 + rel, sha, size, "NVIDIA Open Model License") for rel, sha, size in (
+    ("agile_velocity.yaml",
+     "707e63dc7406ebb7f9a4d3c39161ea7a024f17e2f722fcadb7096b80d392ddf4", 10781),
+    ("agile_velocity.onnx",
+     "c9f9f1d2e5460683967921ead8ed00d165bd1cde623b5efaa0b0ea4f327cfe06", 743142),
+    ("agile_velocity_initial_values.safetensors",
+     "1868d84bcb5d78cd0eb1456ffc7eac79c8df60d49a8ad5a6effcf2ffa51d473d", 1852),
+)}
+
 # ----- Microduck (pollen-robotics/microduck-policies on the Hub, Apache-2.0) -----------------
 _DUCK = ("https://huggingface.co/pollen-robotics/microduck-policies/resolve/"
          "236d1835b03ac7b45d962efbf2fe3a6940206112/")
@@ -164,6 +176,43 @@ SUPERMIMIC = {
         "ebc78334ddaa06bf4abd674ce2be496ea27537feb10d9b8dac78e8b2a7d983c8", 7245, "MIT"),
 }
 
+# ----- Anchor 1 (ArchonRobotics/anchor) -------------------------------------------------------
+# The weights ship only inside a tarball on the Hub (CC BY-NC 4.0): setup does not unpack
+# archives, so the two ONNX files point at it with auto=False and MANUAL says how to unpack.
+# The offline motions are plain files in the GitHub repository (Apache-2.0).
+_ANCHOR_TARBALL = Source(
+    "https://huggingface.co/ArchonRobotics/anchor/resolve/"
+    "b63cbc26d96be4726896afafa8b116852252eca0/anchor_1_release_v0_policy.tar.gz",
+    "c748503517cc7835870d6bcd411ddd3ba2cf09ebf7b3d9dee41a12242376498a", 55877813,
+    "CC BY-NC 4.0", note=_NC, auto=False)
+_ANCHOR_MOTIONS = ("https://raw.githubusercontent.com/ArchonRobotics/anchor/"
+                   "6d8f0db5fec4d8196706e3183ef208bf4c934307/data/offline/anchor_1_release_v0/")
+ANCHOR = {
+    "anchor_1_release_v0/encoder.onnx": _ANCHOR_TARBALL,
+    "anchor_1_release_v0/decoder.onnx": _ANCHOR_TARBALL,
+    **{"motions/" + rel: Source(_ANCHOR_MOTIONS + rel, sha, size, "Apache-2.0")
+       for rel, sha, size in (
+        ("01_side_steps/hprime.npz",
+         "cb7fc6840b5f7e6d62879818401915a3d0db85b83d0b5e99415c1c394145df2b", 222574),
+        ("02_repeated_kneel/hprime.npz",
+         "4e16e9e754ba0604302d7263ddb11d677828a103cd7f9214d22a7fc33d91cafd", 271618),
+        ("03_bend_reach/hprime.npz",
+         "ff072ca2829b3f577182fb24f339dfd0918df704daf66212dbca3e3cf736e867", 261007),
+        ("04_squat/hprime.npz",
+         "d1914e56699599ce05913b9fb5249b864ef655b81588022387208b294484df6b", 246511),
+        ("05_squat_walk/hprime.npz",
+         "ea83637edeff70be82253bbfbd3f56ddaf9be57bf54969a3974da9a21067274b", 270614),
+        ("06_one_hand_floor_touch/hprime.npz",
+         "07d99c9720e0ab5afa9f2d120e9f0488a3a9c35dd49e21a2e73bc20ec0e3ebe1", 309483),
+        ("07_single_knee_kneel/hprime.npz",
+         "ae10f49274ed9a06f0c0b0c658be3c8bf929cb913aeed6fa031bd1083fece2c6", 153346),
+        ("08_arms_out_ankle_touch/hprime.npz",
+         "5bcef9d94b70f0d392670cdff66eafa016af2d71947362d5ec7e7f051dfd0f3a", 303058),
+        ("09_toe_tap/hprime.npz",
+         "181dcc7fead4e2c6f18dcf20703c5e652f3246d7239f36ef8ba37af3340609ab", 223084),
+    )},
+}
+
 #: profile -> {path relative to checkpoint_dir: Source}.
 SOURCES: dict[str, dict[str, Source]] = {
     **{p: ROBOJUDO for p in (
@@ -179,6 +228,8 @@ SOURCES: dict[str, dict[str, Source]] = {
     "roboparty_loco/rpo": ROBOPARTY,
     "roboparty_loco/rp1": ROBOPARTY,
     "supermimic/unitree_g1": SUPERMIMIC,
+    "anchor/unitree_g1": ANCHOR,
+    "agile_loco/unitree_h2": AGILE_H2,
 }
 
 #: profile -> how to get a file with no downloadable source.
@@ -195,4 +246,11 @@ MANUAL: dict[str, str] = {
         "No published weights: train a G1 task with mjlab (mujocolab/mjlab), export the ONNX "
         "and put it at this path, or pass the profile's path option (the export's metadata "
         "must describe an observation hiwbc.controllers.manager_policy can build)"),
+    "anchor/unitree_g1": (
+        "encoder.onnx and decoder.onnx come in one tarball (CC BY-NC 4.0, non-commercial use "
+        "only); setup does not unpack it. From the checkpoint_dir (~/.cache/hiwbc/anchor): "
+        "curl -fLO <url>; echo 'c748503517cc7835870d6bcd411ddd3ba2cf09ebf7b3d9dee41a12242376498a  "
+        "anchor_1_release_v0_policy.tar.gz' | sha256sum -c; tar xzf "
+        "anchor_1_release_v0_policy.tar.gz --strip-components=1 policy/anchor_1_release_v0 "
+        "(docs/guides/motion_tracking.md#anchor)"),
 }

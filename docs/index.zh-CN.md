@@ -97,8 +97,8 @@ G1 在 5 秒内向前走约 1.5 m，然后站住。换一个配置名，同样�
 | [支持的控制器](supported_controllers.zh-CN.md) | 每个控制器：policy、机器人、观测、参考、验证状态 |
 | [指南](guides/README.zh-CN.md) | 按控制器类别的分步指南，从 checkpoint 到第一个控制 tick |
 | [快速开始](guides/getting_started.zh-CN.md) | 控制循环、关节顺序、前向函数、首次上电 |
-| [速度命令行走](guides/locomotion.zh-CN.md) | `unitree_loco`、`smooth_loco`、`amo_loco`、`engineai_loco`、`roboparty_loco`、`microduck_loco`、`beni_loco` |
-| [参考动作跟踪](guides/motion_tracking.zh-CN.md) | 各 `*_tracker`、`supermimic`、`blinkmimic` |
+| [速度命令行走](guides/locomotion.zh-CN.md) | `unitree_loco`、`smooth_loco`、`amo_loco`、`engineai_loco`、`roboparty_loco`、`microduck_loco`、`beni_loco`、`agile_loco` |
+| [参考动作跟踪](guides/motion_tracking.zh-CN.md) | 各 `*_tracker`、`supermimic`、`blinkmimic`、`anchor` |
 | [SONIC](guides/sonic.zh-CN.md) | NVIDIA 的行为基础模型：token、动作帧、行走 planner |
 | [作为 hiRobot 机器人运行](guides/robot.zh-CN.md) | `wbc` layer：命令、故障、状态、远程推理 |
 | [架构](architecture.zh-CN.md) | 控制器、profile、`wbc` layer，以及它们和 hiRobot 的关系 |

@@ -156,6 +156,31 @@ def test_protomotions_history_frame_major_newest_first():
     np.testing.assert_allclose(frames[:, 0], [2.0, 1.0, 0.0])
 
 
+def test_anchor_history_term_major_oldest_first_clipped_action():
+    """Anchor (StateLogger): term-major, oldest first, missing entries repeat the oldest real
+    one; current tick included; last_action is the previous tick's *clipped* action."""
+    from hiwbc.controllers.anchor import AnchorController
+
+    class _Kin:
+        def forward(self, q, *, base_pos, base_quat, joint_names):
+            pos = np.zeros(np.shape(q)[:-1] + (5, 3))
+            quat = np.broadcast_to([0.0, 0.0, 0.0, 1.0], pos.shape[:-1] + (4,)).copy()
+            return type("P", (), {"pos": pos, "quat": quat, "index": lambda s, n: 0})()
+
+    raw = np.full(N, 50.0, np.float32)
+    ctl = AnchorController(encoder_fn=_zero_fn(64), decoder_fn=lambda o: raw, kinematics=_Kin(),
+                           joint_names=[f"j{i}" for i in range(N)], default_pos=[0.0] * N,
+                           action_scale=[1.0] * N, kp=[1.0] * N, kd=[1.0] * N)
+    ref = Reference(ReferenceKind.MOTION_FRAMES, frames={
+        "sparse_pos": np.zeros((5, 5, 3)), "sparse_quat": np.tile([0, 0, 0, 1.0], (5, 5, 1))})
+    obs = _run(ctl, ref, ticks=3)
+    hist = obs[388:388 + 10 * (3 + 3 * N + 3)]
+    qpos = hist[30:30 + 10 * N].reshape(10, N)[:, 0]
+    np.testing.assert_allclose(qpos, [1.0] * 8 + [2.0, 3.0])       # tick 0 repeated, oldest first
+    last = hist[30 + 20 * N:30 + 30 * N].reshape(10, N)[:, 0]
+    np.testing.assert_allclose(last, [0.0] * 8 + [20.0, 20.0])     # clipped to 20, not 50
+
+
 def test_tracker_action_beta_passthrough():
     ctl = ProtoMotionsTrackerController(num_actions=N, default_pos=[0.0] * N,
                                         forward_fn=lambda o: np.ones(N, np.float32),

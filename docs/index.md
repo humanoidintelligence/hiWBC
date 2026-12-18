@@ -115,8 +115,8 @@ name the same loop walks another robot (`g1_unitree_loco`, `engineai_t800_loco`,
 | [Supported controllers](supported_controllers.md) | Every controller: policy, robots, observation, reference, verification status |
 | [Guides](guides/README.md) | Step-by-step guides per controller family, from the checkpoint to the first control tick |
 | [Getting started](guides/getting_started.md) | The control loop, joint order, forward functions, first power-on |
-| [Velocity-command locomotion](guides/locomotion.md) | `unitree_loco`, `smooth_loco`, `amo_loco`, `engineai_loco`, `roboparty_loco`, `microduck_loco`, `beni_loco` |
-| [Reference-motion tracking](guides/motion_tracking.md) | The `*_tracker`s, `supermimic`, `blinkmimic` |
+| [Velocity-command locomotion](guides/locomotion.md) | `unitree_loco`, `smooth_loco`, `amo_loco`, `engineai_loco`, `roboparty_loco`, `microduck_loco`, `beni_loco`, `agile_loco` |
+| [Reference-motion tracking](guides/motion_tracking.md) | The `*_tracker`s, `supermimic`, `blinkmimic`, `anchor` |
 | [SONIC](guides/sonic.md) | NVIDIA's behavior foundation model: tokens, motion frames, the locomotion planner |
 | [Running as a hiRobot robot](guides/robot.md) | The `wbc` layer: commands, faults, status, remote inference |
 | [Architecture](architecture.md) | Controllers, profiles, the `wbc` layer and how they fit with hiRobot |

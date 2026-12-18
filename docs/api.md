@@ -49,6 +49,7 @@ General conventions:
 - [BlinkMimic](#blinkmimic)
 - [XMimic](#xmimic)
 - [SONIC](#sonic)
+- [Anchor](#anchor)
 - [echo](#echo)
 - [Math helpers](#math-helpers)
 - [Writing a controller](#writing-a-controller)
@@ -88,6 +89,7 @@ controllers. Controller classes live in their modules:
 | `hiwbc.controllers.supermimic` | `SuperMimicController`, `goal_features`, `obs_dim`, `goal_dim`, `load_onnx_runner` |
 | `hiwbc.controllers.blinkmimic` | `BlinkMimicController`, `goal_features`, `load_npz_runner`, `load_pt_runner`, `self_check`, `load_onnx_motion`, `obs_dim`, `goal_dim`, `frame_dim` |
 | `hiwbc.controllers.sonic` | `SonicController`, `SonicRobotConfig`, `SonicObsConfig`, `ENCODER_MODE_IDS`, `load_onnx_runner`, `vr_3point`, `VR_3POINT_NAMES` |
+| `hiwbc.controllers.anchor` | `AnchorController`, `AnchorMotion`, `ANCHOR_POINT_NAMES`, `assemble_sparse324`, `neutral_sparse324`, `history_term`, `load_hprime` |
 | `hiwbc.controllers.sonic.planner_sonic` | `SonicPlanner`, `LocomotionMode`, `velocity_command`, `load_planner_runner` |
 | `hiwbc.configs.blinkmimic.unitree_g1` | `check_onnx_metadata`, `BLINKMIMIC_JOINT_NAMES`, G1 tables (`G1_DEFAULT_POS`, `G1_ACTION_SCALE`, `G1_KP`, `G1_KD`, `G1_EFFORT`) |
 | `hiwbc.configs.supermimic.unitree_g1` | `SUPERMIMIC_JOINT_NAMES` |
@@ -249,7 +251,7 @@ to build one for a robot.
 | `available_controllers() -> list[str]` | Sorted registered names |
 
 Built-in names: `echo`, `unitree_loco`, `smooth_loco`, `amo_loco`, `microduck_loco`,
-`beni_loco`, `engineai_loco`, `roboparty_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`,
+`beni_loco`, `engineai_loco`, `roboparty_loco`, `agile_loco`, `asap_tracker`, `twist_tracker`, `beyondmimic_tracker`, `protomotions_tracker`,
 `kungfubot_tracker`, `supermimic`, `blinkmimic`, `sonic`. Every factory passes its keyword arguments
 straight to the class constructor.
 
@@ -291,6 +293,7 @@ subset of the joints):
 | `engineai_loco/engineai_pm01` (EngineAI PM01, not G1) | `default` (`pm01_amp_walk.onnx`) | `checkpoint_dir` | | |
 | `engineai_loco/engineai_t800` (EngineAI T800, not G1) | `default` (`t800_amp_walk.onnx`), `plane` (`t800_amp_walk_plane.onnx`) | `checkpoint_dir` | | |
 | `roboparty_loco/rpo`, `roboparty_loco/rp1` (RoboParty, not G1) | rpo: `default` (`policy.onnx`), `amp`; rp1: `default`, `rough` | `checkpoint_dir` | | |
+| `agile_loco/unitree_h2` (Unitree H2, not G1; simulation only) | `default` (`agile_velocity.yaml`) | `checkpoint_dir`, `providers` | | |
 | `asap_tracker/unitree_g1` | `default` (CR7), `horse_squat`, `dance_0605` | `checkpoint_dir`, `providers` | the baked-in motion | |
 | `twist_tracker/unitree_g1` | `default` | `checkpoint_dir`, `device` | | `joint` |
 | `beyondmimic_tracker/unitree_g1` | `dance_wose` (default), `jump_wose`, `violin`, `waltz` | `checkpoint_dir`, `providers` | `dance`, `jump`, `violin`, `waltz` (one per variant) | |
@@ -299,6 +302,7 @@ subset of the joints):
 | `supermimic/unitree_g1` | `default` | `checkpoint_dir`, `check_hash`, `providers`, `bound_torque` | | `joint` |
 | `blinkmimic/unitree_g1` | `default` (BlinkMimic `.pt`), `xmimic` (XMimic `.npz`), `onnx` (one motion baked in) | `checkpoint`, `precision` (`xmimic`, default `"bf16"`), `providers` (`onnx`), `bound_torque` (default `True`) | the baked-in motion (`onnx`) | `joint` (`default`, `xmimic`) |
 | `sonic/unitree_g1` | `default`, `low_latency`, `sonic_v1_1` | `checkpoint_dir`, `providers`, `encoder`, `encoder_mode`, `planner` (default `True`), `planner_thread` (default `False`) | | `joint`, `smpl` (with the encoder) |
+| `anchor/unitree_g1` | `reference` (default), `reconstructed` | `checkpoint_dir`, `providers`, `motions` (default `True`), `mjcf` | the nine Anchor recordings | `joint` |
 | `echo/default` | `default` | `default_pos`, `joint_names`, `kp`, `kd` | | |
 
 `checkpoint_dir` defaults: RoboJuDo's G1 models directory,
@@ -367,6 +371,7 @@ report progress.
 | Controller | Spaces | Clip must have | Reference built |
 |---|---|---|---|
 | `sonic` | `joint`, `smpl` (encoder loaded) | `root_quat`; `joint` also one of the controller's joints, plus `root_pos` for a variant whose `joint` mode reads the root height (none of the released ones) | The encoder window from the current frame, `encoder_mode` set to the clip's space |
+| `anchor` | `joint` | `root_pos`, `root_quat`, one of the controller's joints | Five-point targets by FK, frames `f-1 .. f+3` |
 | `twist_tracker` | `joint` | `root_pos`, `root_quat`, one of the controller's joints | The 31-value `mimic_target` of the current frame |
 | `supermimic` | `joint` | `root_pos`, `root_quat`, one of the controller's joints | 10 goal frames from `goal_features` |
 | `blinkmimic` | `joint` (`default`, `xmimic` variants) | `root_pos`, `root_quat`, one of the controller's joints | `goal` (frames `f+1 .. f+10`) and `ref_root_quat` |
@@ -536,6 +541,8 @@ in the package, each a free-standing MuJoCo robot with a `wbc` layer:
 | `engineai_t800_loco` | T800 (`engineai_t800_mujoco`) | `engineai_loco/engineai_t800` | `onnx` extra, `t800_amp_walk.onnx` |
 | `roboparty_rpo_loco` | RPO (`roboparty_rpo_mujoco`) | `roboparty_loco/rpo` | `onnx` extra, `rpo/policy.onnx` |
 | `roboparty_rp1_loco` | RP1 (`roboparty_rp1_mujoco`) | `roboparty_loco/rp1` | `onnx` extra, `rp1/policy.onnx`, a clone of rp1_description (not in hirobot-assets) |
+| `unitree_h2_agile_loco` | H2 (`unitree_h2_mujoco`, on unitree_mujoco's `h2/scene.xml`) | `agile_loco/unitree_h2` | `onnx` extra, the `nvidia/agile_wbc_unitree_h2` bundle, hiRobot 0.0.17 or later |
+| `pollen_microduck_loco` | Microduck (`pollen_microduck_mujoco`) | `microduck_loco/pollen_microduck` | `onnx` extra, `velstand.onnx` from microduck-policies, the microduck_rl MJCF (`hirobot assets fetch pollen_microduck`) |
 
 Each file's header comment says where the model and the checkpoint go. Open one with
 `make_robot(path)`. They are in
@@ -787,6 +794,24 @@ observation of RoboParty's training env (robolab). 23 (RPO) or 28 (RP1) joints,
 command, `dof_pos - default_pos`, `dof_vel`, last action (raw), unscaled. Frames
 are oldest first; the first tick after `reset()` fills every frame. No action
 clip, no EMA.
+
+### `agile_loco`
+
+`AgileLocoController` (`hiwbc.controllers.agile_loco`) runs a WBC-AGILE LEAPP
+bundle, which is an ONNX file plus a YAML describing it. `read_bundle(yaml_path,
+frequency=...)` reads and checks the YAML. `load_bundle_runner(bundle)` returns a
+stateful callable that feeds each `*_out` history back into its `*_in` and resets
+it to the safetensors values. See the [locomotion guide](guides/locomotion.md#agile_loco).
+
+| Argument | Default | Description |
+|---|---|---|
+| `default_pos`, `kp`, `kd`, `joint_names` | required | the driven joints, in the bundle's output order |
+| `obs_joint_names` | required | every joint the bundle observes, in its state order |
+| `forward_fn` | required | `load_bundle_runner(bundle)`; takes `(ang_vel, quat_xyzw, command, joint_pos, joint_vel)` and returns target, kp and kd concatenated (`3 * num_actions`) |
+| `control_hz` | `50` | must match the bundle's `pipeline.configs.frequency` |
+
+`value` is `[vx, vy, wz]`. The position targets are absolute (the bundle adds the
+default pose itself), and kp / kd come from the bundle on every tick.
 
 ## Motion-tracking controllers
 
@@ -1325,6 +1350,45 @@ it; build one yourself only for another robot.
 worker thread; the current motion keeps playing until the result is blended
 in. A replan that raises a `TimeoutError` (remote inference) is retried at the
 next check.
+
+## Anchor
+
+`AnchorController` (`hiwbc.controllers.anchor`), registered as `anchor`. Archon
+Robotics' Anchor 1 for the 29-DoF Unitree G1: two ONNX models at 50 Hz, an encoder
+(`327 -> 64`, five-point targets to a motion token) and a decoder (`1319 -> 29`).
+The `anchor/unitree_g1` profile loads `anchor_1_release_v0` (weights CC BY-NC 4.0,
+non-commercial use only) and the nine offline recordings as behaviors.
+
+```python
+from hiwbc.controllers.anchor import AnchorController
+
+ctrl = AnchorController(encoder_fn=enc, decoder_fn=dec, kinematics=kin,
+                        joint_names=G1_JOINT_NAMES, default_pos=G1_DEFAULT_POS,
+                        action_scale=G1_ACTION_SCALE, kp=G1_KP, kd=G1_KD)
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `encoder_fn`, `decoder_fn` | required | `(327,) -> (64,)` token; `(1319,) -> (29,)` raw action |
+| `kinematics` | required | A hiRobot `Kinematics` of the robot, or a callable returning one (loaded on first use); FK of the five points |
+| `error_source` | `"reference"` | `"reference"` or `"reconstructed"`: where the decoder's tracking error comes from; the profile's variant |
+| `motions` | `None` | Behaviors: name -> `(title, pos (T, 5, 3), quat (T, 5, 4) xyzw)` at 50 Hz |
+| `action_clip` | `20.0` | Raw actions are clipped to `±action_clip`; the history keeps the clipped value |
+
+Accepted references:
+
+| Kind | Fields | Variant |
+|---|---|---|
+| `MOTION_FRAMES` | `frames["sparse_pos"]` `(F, 5, 3)`, `frames["sparse_quat"]` `(F, 5, 4)` `[x, y, z, w]`, `F >= 4`, world frame, heading applied | both |
+| `LATENT` | `value`: a 64-d token; the encoder is skipped and the target block is neutral | `reconstructed` only |
+
+Points, in order: `ANCHOR_POINT_NAMES` = pelvis, left / right `*_wrist_yaw_link`,
+left / right `*_ankle_roll_link`. `stand_reference(state)` eases from the measured
+pose to standing over 0.2 s. `start_behavior(name)` returns an `AnchorMotion`, which
+aligns the recording to the robot's heading and emits frames `t-1 .. t+3`.
+`load_hprime(path)` reads an Anchor `hprime.npz` recording (wxyz on disk, xyzw out).
+`assemble_sparse324` builds the 324-value target block from targets and FK, and
+`neutral_sparse324()` is the block used with a bare token.
 
 ## echo
 

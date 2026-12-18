@@ -209,7 +209,8 @@ def test_robot_configs_are_shipped_and_load():
         assert hiwbc.get_profile(layers[0]["profile"])
     # one loco config per non-G1 robot hiUI drives with BASE_VELOCITY
     assert {"mondo_beni_loco", "engineai_pm01_loco", "engineai_t800_loco",
-            "roboparty_rpo_loco", "roboparty_rp1_loco"} <= set(configs)
+            "roboparty_rpo_loco", "roboparty_rp1_loco", "unitree_h2_agile_loco",
+            "pollen_microduck_loco"} <= set(configs)
 
 
 def test_robot_configs_are_found_by_name_through_the_entry_point():

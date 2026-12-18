@@ -141,6 +141,31 @@ def test_manual_files_are_never_downloaded(tmp_path, fake):
     assert not rep["ready"]
 
 
+def test_file_inside_an_archive_prints_unpack_steps_not_curl_o(tmp_path, fake):
+    # Anchor's ONNX files ship only in a tarball: setup must not save the tarball under
+    # the ONNX name (curl -o), it prints MANUAL's unpack steps with the pinned URL.
+    rep = setup.run(["anchor/unitree_g1"], mode="dry_run",
+                    options={"checkpoint_dir": str(tmp_path)})
+    by_name = {Path(it["name"]).name: it for it in _items(rep, "file")}
+    enc = by_name["encoder.onnx"]
+    url = SOURCES["anchor/unitree_g1"]["anchor_1_release_v0/encoder.onnx"].url
+    assert url.endswith(".tar.gz") and not enc["auto"]
+    assert enc["license"] == "CC BY-NC 4.0" and enc["note"] == "non-commercial use only"
+    assert "curl -fL --create-dirs -o" not in enc["how"]
+    assert f"curl -fLO {url}" in enc["how"] and "tar xzf" in enc["how"]
+    assert "<url>" not in enc["how"]
+    # The motions are plain files: downloaded, Apache-2.0.
+    motion = by_name["hprime.npz"]
+    assert motion["auto"] and motion["license"] == "Apache-2.0"
+    # A non-archive auto=False file keeps the curl -o hint.
+    import dataclasses
+    src = SOURCES[BENI]["policy.onnx"]
+    SOURCES[BENI] = {**SOURCES[BENI], "policy.onnx": dataclasses.replace(src, auto=False)}
+    rep = setup.run([BENI], mode="dry_run", options={"checkpoint_dir": str(tmp_path)})
+    assert "curl -fL --create-dirs -o" in _items(rep, "file")[0]["how"]
+    assert not any(u.endswith(".tar.gz") for u in fake.fetched)
+
+
 def test_roboparty_is_fetched_from_upstream_with_its_gpl_label(tmp_path, fake):
     src = SOURCES["roboparty_loco/rp1"]["rp1/policy.onnx"]
     assert src.url.startswith("https://raw.githubusercontent.com/Roboparty/roboparty_inference/")
