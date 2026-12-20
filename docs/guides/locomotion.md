@@ -17,6 +17,7 @@ control loop, joint mapping and first power-on.
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni) (Mondo Robotics' Beni, not G1; simulation only) | `policy.onnx` from Open-Beni's `assets/models/` | 7 of Beni's 8 |
 | `roboparty_loco` | [RoboParty](https://github.com/Roboparty) Roboto Origin and RP1 (not G1) | `policy.onnx` from [roboparty_inference](https://github.com/Roboparty/roboparty_inference) (GPL-3.0; `python -m hiwbc.setup` fetches it from upstream) | all 23 (RPO) / 28 (RP1) |
 | `agile_loco` | [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE) (NVIDIA; Unitree H2, not G1; simulation only) | the LEAPP bundle [`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2) | 14 of the H2's 31 |
+| `unitree_loco` (Go2) | [robogauge](https://github.com/robogauge/code) MoE-CTS (Unitree Go2, not G1; simulation only from hiWBC) | `policy.onnx` from robogauge's `unitree_cpp_deploy/logs/rsl_rl/` (`python -m hiwbc.setup` fetches it) | all 12 |
 
 All run at 50 Hz except `beni_loco` (100 Hz). Joint names below drop the `_joint` suffix.
 
@@ -128,7 +129,8 @@ ctrl = make_controller(
 The observation is the 6 terms (ang vel, gravity, command, joint pos, joint
 vel, last action), each kept for 5 ticks: `5 * (9 + 3 * 29) = 480` values. The
 history is term-major and includes the current tick, so the first tick after
-`reset()` sees four zero frames, then the current one. The command is still
+`reset()` sees four zero frames, then the current one. With `history_fill="first"`
+(the Go2 profile) it sees the current frame five times instead. The command is still
 normalized and multiplied by `max_cmd`.
 
 ## `smooth_loco`
@@ -303,8 +305,30 @@ standstill (speed over the last 5 s), `velstand` never fell:
 | vx 0.4 for 4 s, then 0.2 / -0.3 / 0 | 0.10 / -0.15 / 0 m/s |
 
 Tracking is about half the command, as in Pollen's own evaluation. From
-standstill it needs vx of at least 0.3 m/s, or a turn, to start; once walking it
-follows lower speeds and backward commands. It did not move sideways in any run.
+standstill it needs vx of at least 0.3 m/s forward or 0.35 m/s backward to start, and
+a turn in place needs |wz| of at least 1.0 rad/s (1.2 to the left); below that it
+stands. Once walking it follows lower speeds and backward commands. It did not move
+sideways in any run.
+
+`profile_info()["locomotion"]` gives these start thresholds for each measured walking
+variant (stand 1 s, then one axis held 6 s; "moves" is at least 0.3 of the command
+over the last 2 s, the larger of the two directions):
+
+| Profile (variant) | vx | vy | wz | turns in place |
+|---|---|---|---|---|
+| `engineai_loco/engineai_pm01` | 0.3 | – | – | no |
+| `engineai_loco/engineai_t800` (`default`) | 0.25 | – | – | no |
+| `roboparty_loco/rpo` (`default`) | 0.25 | 0.2 | 0.3 | yes |
+| `roboparty_loco/rp1` (`default`) | 0.3 | 0.25 | 0.4 | yes |
+| `agile_loco/unitree_h2` | 0.35 | 0.25 | 0.2 | yes |
+| `microduck_loco/pollen_microduck` (`default`) | 0.35 | – | 1.2 | yes |
+| `sonic/unitree_g1` (`default`, planner) | 0.2 | 0.2 | 0.2 | yes |
+| `unitree_loco/unitree_g1` (`default`) | 0.15 | 0.5 | 0.2 | yes |
+| `beni_loco/mondo_beni` (`default`) | 0.1 | – | 0.2 | yes |
+| `unitree_loco/unitree_go2` (`default`) | 0.2 | 0.2 | 0.5 | yes |
+
+A dash means the axis does not move from standstill or is not a command. 0.1 (vx, vy)
+and 0.2 (wz) are the lowest values tried.
 
 ## `beni_loco`
 
@@ -677,6 +701,103 @@ saturation added. NVIDIA's own MuJoCo evaluation script shows the same stall on
 this model. Near 0.3 the distance varies from run to run (0.2–1.4 m in 12 s), so
 command 0.4 m/s or more. Training sets commands with |v| < 0.1 to zero, which does
 not explain the stall at 0.2.
+
+## `unitree_loco`: Unitree Go2
+
+The profile `unitree_loco/unitree_go2` runs [robogauge](https://github.com/robogauge/code)'s
+MoE-CTS walking policies for the Unitree Go2 quadruped (`unitree_cpp_deploy/logs/rsl_rl/`,
+MIT, read at commit `f116b00`). The policy's authors ran it on a real Go2 EDU; hiWBC has
+tested it only in hiRobot's MuJoCo. `python -m hiwbc.setup unitree_go2_loco` fetches both
+`policy.onnx` files into `~/.cache/hiwbc/go2/<run>/` (or `$HIWBC_GO2_MODELS`). It needs
+hiRobot 0.0.18 or later (`unitree_go2_mujoco`) and the Go2 MJCF; fetch it with
+`hirobot assets fetch unitree_go2`.
+
+```python
+from hirobot import make_robot
+import hiwbc
+
+robot = make_robot(hiwbc.robot_configs()["unitree_go2_loco"])   # MuJoCo, needs hiRobot's unitree_go2_mujoco
+```
+
+| Variant | Run | Trained command range (vx / vy / wz) |
+|---|---|---|
+| `default` | `go2_moe_cts_expert_goal_137000_0.6745` (deploy config: "best model") | ±2 / ±1 / ±2 |
+| `fast` | `go2_moe_cts_fast_flat_v4_fz_54k` (deploy config: "fast model") | -2..4.5 / ±0.5 / ±2 |
+
+The controller is `unitree_loco` with `with_gait=False`, `history_length=5` and
+`history_fill="first"`. Everything comes from the run's `params/deploy.yaml`:
+
+* 50 Hz, kp 20 and kd 0.5 on all 12 joints, target = `default + 0.25 a`.
+* Default pose (FL, FR, RL, RR × hip, thigh, calf): `0.1, 0.8, -1.5, -0.1, 0.8, -1.5,
+  0.1, 1.0, -1.5, -0.1, 1.0, -1.5`. This is hiRobot's home pose too, so the policy takes
+  over at once (`start_seconds: 0`).
+* Observation (225 values): base angular velocity × 0.25, projected gravity, the command
+  in m/s and rad/s × (2, 2, 0.25), joint position − default, joint velocity × 0.05, and the
+  last action. Each term keeps 5 frames, term-major, oldest first.
+* After `reset()` every history frame is the first observation, not zeros. This is what
+  the deploy code's `ObservationTermCfg::reset` does.
+* The policy's joint order is FL, FR, RL, RR. hiRobot's (the SDK's) is FR, FL, RR, RL, and
+  `WbcRobot` maps the two by joint name. This matches the deploy config's `joint_ids_map`.
+* Each model has three outputs; the action is `actions` (the other two are the MoE gate
+  weights and a latent).
+
+On hiRobot's `unitree_go2_mujoco`, each case started fresh: 1 s standing, then the command
+for 5 s. Speeds are the body-frame mean over the last 2 s. Neither variant fell in any
+case, and the base stayed between 0.33 and 0.38 m. A dash: not run.
+
+| Command | `default` | `fast` |
+|---|---|---|
+| stand 5 s | drifts 0.006 m | drifts 0.05 m |
+| vx +0.5 / -0.5 | +0.39 / -0.40 | – |
+| vx +1.0 / -1.0 | +0.86 / -0.89 | +0.90 / -0.95 |
+| vy +0.3 / -0.3 | +0.21 / -0.22 | +0.30 / – |
+| vy +0.5 / -0.5 | +0.40 / -0.38 | – |
+| wz +1.0 / -1.0 | +0.75 / -0.67 | +0.71 / – |
+| wz +1.5 / -1.5 | +1.20 / -1.16 | – |
+| vx 1.0 with wz 1.0 | 0.79 m/s, 0.80 rad/s | – |
+
+`velocity_limits` is each run's trained range cut to hiRobot's `unitree_go2_mujoco` cap
+(`safety.max_base_velocity` `[3.0, 1.0, 2.0]`). Every endpoint walked 5 s without falling:
+
+| Variant | `velocity_limits` (vx / vy / wz) | Measured at the endpoints |
+|---|---|---|
+| `default` | ±2.0 / ±1.0 / ±2.0 | vx +1.81 / -1.73, vy +0.77 / -0.78, wz +1.67 / -1.62 |
+| `fast` | -2.0..3.0 / ±0.5 / ±2.0 | vx +2.71 / -1.83, vy +0.50 / -0.44, wz +1.66 / -1.49 |
+
+`default` at vx 1.5 walks at 1.35 m/s and `fast` at vx 2.0 at 1.85 m/s. The real
+`unitree_go2` keeps the cap at `[1.0, 0.5, 1.5]` until it is tested on hardware, and
+hiRobot clamps the command to that.
+
+`BASE_POSE` works: a goto 1.5 m straight ahead arrived in 6.2 s, 0.10 m from the goal.
+After `hold()` from vx 0.5, the base stopped within 1 s and then did not move.
+
+**Real Go2: not tested on hardware.** hiWBC ships no real-robot config for the Go2.
+hiRobot's `unitree_go2` driver defaults to sport mode (`builtin_skills: go2`). In that
+mode `BASE_VELOCITY` goes to `SportClient.Move` and joint commands are refused, so the
+wbc layer cannot drive the joints. To put the layer on the real robot, start from
+`robots/unitree_go2` and override the body:
+
+```yaml
+defaults: [robots/unitree_go2]
+
+assembly:
+  parts:
+    body:
+      overrides:
+        driver:
+          type: unitree_sdk2
+          network_interface: eth0      # your interface
+          builtin_skills: null         # low-level control, no sport mode
+
+layers:
+  - type: wbc
+    profile: unitree_loco/unitree_go2
+```
+
+Turn sport mode off first: lie the robot down with `stand_down` and `damp`, then switch
+it off in the Unitree app. With `builtin_skills: null`, `connect()` checks the motion
+switcher and raises, having sent nothing, while sport mode runs. hiRobot's
+`docs/setup/unitree.md` ("Go2") has the details.
 
 ## Gains
 

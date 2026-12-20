@@ -60,6 +60,7 @@ class UnitreeLocoController(Controller):
         action_clip: float | None = None,
         action_beta: float = 0.8,
         history_length: int = 0,
+        history_fill: str = "zeros",
         gravity_scale: float = 1.0,
         **base,
     ) -> None:
@@ -74,6 +75,13 @@ class UnitreeLocoController(Controller):
         )
         if history_length and with_gait:
             raise ValueError("history_length is only supported with with_gait=False")
+        if history_fill not in ("zeros", "first"):
+            raise ValueError(f"history_fill must be 'zeros' or 'first', not {history_fill!r}")
+        #: How a reset history starts: ``zeros`` (RoboJuDo's UnitreeWoGaitPolicy) or
+        #: ``first``, every slot the first observed frame (IsaacLab's CircularBuffer and
+        #: Unitree's C++ ObservationTermCfg::reset).
+        self.history_fill = history_fill
+        self._fill_pending = False
         self._forward_fn = forward_fn
         self.dt = 1.0 / control_hz
         self.cycle_time = cycle_time
@@ -92,6 +100,7 @@ class UnitreeLocoController(Controller):
         n = self.num_actions
         zeros = [np.zeros(d, dtype=np.float32) for d in (3, 3, 3, n, n, n)]
         self._history = deque([zeros] * self.history_length, maxlen=self.history_length)
+        self._fill_pending = self.history_fill == "first"
 
     def reset(self) -> None:
         super().reset()
@@ -120,7 +129,12 @@ class UnitreeLocoController(Controller):
         if self.history_length:
             # UnitreeWoGaitPolicy: push this tick, then lay out term-major
             # (all ang_vel frames, then all gravity frames, ...), oldest first.
-            self._history.append([np.asarray(t, dtype=np.float32) for t in terms])
+            frame = [np.asarray(t, dtype=np.float32) for t in terms]
+            if self._fill_pending:
+                self._history.extend([frame] * self.history_length)
+                self._fill_pending = False
+            else:
+                self._history.append(frame)
             return np.concatenate(
                 [np.concatenate(items) for items in zip(*self._history, strict=True)]
             ).astype(np.float32)

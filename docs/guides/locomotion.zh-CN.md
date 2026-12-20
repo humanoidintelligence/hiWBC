@@ -15,6 +15,7 @@
 | `beni_loco` | [Open-Beni](https://github.com/Mondo-Robotics/Open-Beni)（Mondo Robotics 的 Beni，不是 G1；只用于仿真） | Open-Beni `assets/models/` 的 `policy.onnx` | Beni 8 个中的 7 个 |
 | `roboparty_loco` | [RoboParty](https://github.com/Roboparty) 的 Roboto Origin 和 RP1（不是 G1） | [roboparty_inference](https://github.com/Roboparty/roboparty_inference) 的 `policy.onnx`（GPL-3.0；`python -m hiwbc.setup` 从上游下载） | 全部 23 个（RPO）/ 28 个（RP1） |
 | `agile_loco` | [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE)（NVIDIA；Unitree H2，不是 G1；只用于仿真） | LEAPP bundle [`nvidia/agile_wbc_unitree_h2`](https://huggingface.co/nvidia/agile_wbc_unitree_h2) | H2 的 31 个里的 14 个 |
+| `unitree_loco`（Go2） | [robogauge](https://github.com/robogauge/code) MoE-CTS（Unitree Go2，不是 G1；hiWBC 只在仿真里测过） | robogauge `unitree_cpp_deploy/logs/rsl_rl/` 里的 `policy.onnx`（`python -m hiwbc.setup` 会下载） | 全部 12 个 |
 
 除 `beni_loco`（100 Hz）外都以 50 Hz 运行。下文的关节名省略了 `_joint` 后缀。
 
@@ -117,7 +118,7 @@ ctrl = make_controller(
 
 观测由 6 项组成（角速度、重力、命令、关节位置、关节速度、上一个动作），每项保留 5 个控制周期：
 `5 * (9 + 3 * 29) = 480` 个值。历史按项排列（term-major），且包含当前控制周期，所以 `reset()` 之后的第一个
-控制周期看到的是四个全零帧，然后是当前帧。命令仍然是归一化的，并乘以 `max_cmd`。
+控制周期看到的是四个全零帧，然后是当前帧。设了 `history_fill="first"`（Go2 的 profile）时，看到的是 5 份当前帧。命令仍然是归一化的，并乘以 `max_cmd`。
 
 ## `smooth_loco`
 
@@ -269,8 +270,26 @@ robot = make_robot("pollen_microduck_loco")
 | 从静止起步 vx 0.2、vx -0.3、vy 0.2 | 不动 |
 | 先 vx 0.4 走 4 s，再 0.2 / -0.3 / 0 | 0.10 / -0.15 / 0 m/s |
 
-跟踪速度大约是命令的一半，和 Pollen 自己的评测一致。从静止起步要 vx 至少 0.3 m/s 或者转向；走起来以后能跟
-低速和后退命令。所有测试中都没有横移。
+跟踪速度大约是命令的一半，和 Pollen 自己的评测一致。从静止起步，前进要 vx 至少 0.3 m/s，后退要 0.35 m/s；
+原地转要 |wz| 至少 1.0 rad/s（向左 1.2），低于这些就站着不动。走起来以后能跟低速和后退命令。所有测试中都没有横移。
+
+`profile_info()["locomotion"]` 给出每个实测过的行走 variant 的起步门槛（先站 1 s，再单轴保持 6 s；"动了"指最后 2 s
+的速度至少是指令的 0.3 倍，取正反两个方向里大的那个）：
+
+| Profile（variant） | vx | vy | wz | 原地转 |
+|---|---|---|---|---|
+| `engineai_loco/engineai_pm01` | 0.3 | – | – | 不能 |
+| `engineai_loco/engineai_t800`（`default`） | 0.25 | – | – | 不能 |
+| `roboparty_loco/rpo`（`default`） | 0.25 | 0.2 | 0.3 | 能 |
+| `roboparty_loco/rp1`（`default`） | 0.3 | 0.25 | 0.4 | 能 |
+| `agile_loco/unitree_h2` | 0.35 | 0.25 | 0.2 | 能 |
+| `microduck_loco/pollen_microduck`（`default`） | 0.35 | – | 1.2 | 能 |
+| `sonic/unitree_g1`（`default`，带 planner） | 0.2 | 0.2 | 0.2 | 能 |
+| `unitree_loco/unitree_g1`（`default`） | 0.15 | 0.5 | 0.2 | 能 |
+| `beni_loco/mondo_beni`（`default`） | 0.1 | – | 0.2 | 能 |
+| `unitree_loco/unitree_go2`（`default`） | 0.2 | 0.2 | 0.5 | 能 |
+
+"–" 表示这个轴从静止不会动，或者不是指令。0.1（vx、vy）和 0.2（wz）是测过的最小值。
 
 ## `beni_loco`
 
@@ -576,6 +595,92 @@ robot.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=[0.5, 0.0
 0–20 ms 的延迟和 DC 电机力矩饱和，都还会停。NVIDIA 自己的 MuJoCo 评测脚本在这个模型上也一样停。0.3 附近每次
 跑的距离不一样（12 s 内 0.2–1.4 m），命令请给 0.4 m/s 以上。训练时会把 |v| < 0.1 的命令置零，这解释不了 0.2
 时的停顿。
+
+## `unitree_loco`：Unitree Go2
+
+profile `unitree_loco/unitree_go2` 跑 [robogauge](https://github.com/robogauge/code) 给 Unitree Go2
+四足训练的 MoE-CTS 行走策略（`unitree_cpp_deploy/logs/rsl_rl/`，MIT，读的是 `f116b00` 提交）。策略作者在真机
+Go2 EDU 上跑过，hiWBC 只在 hiRobot 的 MuJoCo 里测过。`python -m hiwbc.setup unitree_go2_loco` 会把两个
+`policy.onnx` 下载到 `~/.cache/hiwbc/go2/<run>/`（或 `$HIWBC_GO2_MODELS`）。需要 hiRobot 0.0.18
+或更高版本（`unitree_go2_mujoco`）和 Go2 的 MJCF；用 `hirobot assets fetch unitree_go2` 下载。
+
+```python
+from hirobot import make_robot
+import hiwbc
+
+robot = make_robot(hiwbc.robot_configs()["unitree_go2_loco"])   # MuJoCo，需要 hiRobot 的 unitree_go2_mujoco
+```
+
+| 变体 | run | 训练时的命令范围（vx / vy / wz） |
+|---|---|---|
+| `default` | `go2_moe_cts_expert_goal_137000_0.6745`（部署配置里的 "best model"） | ±2 / ±1 / ±2 |
+| `fast` | `go2_moe_cts_fast_flat_v4_fz_54k`（部署配置里的 "fast model"） | -2..4.5 / ±0.5 / ±2 |
+
+控制器是 `unitree_loco`，`with_gait=False`、`history_length=5`、`history_fill="first"`。数值都取自 run 的
+`params/deploy.yaml`：
+
+* 50 Hz，12 个关节都是 kp 20、kd 0.5，目标 = `default + 0.25 a`。
+* 默认姿态（FL、FR、RL、RR × hip、thigh、calf）：`0.1, 0.8, -1.5, -0.1, 0.8, -1.5, 0.1, 1.0, -1.5,
+  -0.1, 1.0, -1.5`。这也是 hiRobot 的 home 姿态，所以策略一开始就接管（`start_seconds: 0`）。
+* 观测（225 维）：机身角速度 × 0.25、投影重力、命令（m/s、rad/s）× (2, 2, 0.25)、关节位置 − 默认、关节速度 × 0.05、
+  上一拍动作。每项保留 5 帧，按项排列，旧帧在前。
+* `reset()` 之后历史的每一帧都是第一次的观测，不是 0。部署代码的 `ObservationTermCfg::reset` 就是这样做的。
+* 策略的关节顺序是 FL、FR、RL、RR，hiRobot（也就是 SDK）的是 FR、FL、RR、RL，`WbcRobot` 按关节名对应。
+  这和部署配置的 `joint_ids_map` 一致。
+* 每个模型有三个输出，动作取 `actions`（另外两个是 MoE 门控权重和一个隐变量）。
+
+在 hiRobot 的 `unitree_go2_mujoco` 上，每个用例都重新开始：先站 1 s，再给命令 5 s。速度是最后 2 s 机身系下的平均值。
+两个变体在所有用例里都没有倒，机身高度保持在 0.33 到 0.38 m。短横表示没测。
+
+| 命令 | `default` | `fast` |
+|---|---|---|
+| 站 5 s | 漂移 0.006 m | 漂移 0.05 m |
+| vx +0.5 / -0.5 | +0.39 / -0.40 | – |
+| vx +1.0 / -1.0 | +0.86 / -0.89 | +0.90 / -0.95 |
+| vy +0.3 / -0.3 | +0.21 / -0.22 | +0.30 / – |
+| vy +0.5 / -0.5 | +0.40 / -0.38 | – |
+| wz +1.0 / -1.0 | +0.75 / -0.67 | +0.71 / – |
+| wz +1.5 / -1.5 | +1.20 / -1.16 | – |
+| vx 1.0 同时 wz 1.0 | 0.79 m/s，0.80 rad/s | – |
+
+`velocity_limits` 是每个 run 的训练范围，再截到 hiRobot `unitree_go2_mujoco` 的上限
+（`safety.max_base_velocity` `[3.0, 1.0, 2.0]`）以内。每个端点都走了 5 s，没有倒：
+
+| 变体 | `velocity_limits`（vx / vy / wz） | 端点实测 |
+|---|---|---|
+| `default` | ±2.0 / ±1.0 / ±2.0 | vx +1.81 / -1.73，vy +0.77 / -0.78，wz +1.67 / -1.62 |
+| `fast` | -2.0..3.0 / ±0.5 / ±2.0 | vx +2.71 / -1.83，vy +0.50 / -0.44，wz +1.66 / -1.49 |
+
+`default` 在 vx 1.5 时走 1.35 m/s，`fast` 在 vx 2.0 时走 1.85 m/s。真机 `unitree_go2` 的上限在上真机测过之前
+仍是 `[1.0, 0.5, 1.5]`，hiRobot 会把命令截到这个范围。
+
+`BASE_POSE` 可用：正前方 1.5 m 的 goto 用 6.2 s 到达，离目标 0.10 m。以 vx 0.5 行走时调 `hold()`，机身 1 s 内停住，
+之后不再移动。
+
+**真机 Go2：没在硬件上测过。** hiWBC 不带 Go2 的真机配置。hiRobot 的 `unitree_go2` 驱动默认是 sport mode
+（`builtin_skills: go2`），这时 `BASE_VELOCITY` 走 `SportClient.Move`，关节命令会被拒绝，wbc layer 驱动不了关节。
+要在真机上加这一层，从 `robots/unitree_go2` 出发，覆盖 body：
+
+```yaml
+defaults: [robots/unitree_go2]
+
+assembly:
+  parts:
+    body:
+      overrides:
+        driver:
+          type: unitree_sdk2
+          network_interface: eth0      # 换成你的网口
+          builtin_skills: null         # 底层控制，不用 sport mode
+
+layers:
+  - type: wbc
+    profile: unitree_loco/unitree_go2
+```
+
+先关掉 sport mode：用 `stand_down` 和 `damp` 让机器人趴下，再在 Unitree app 里关掉。设了 `builtin_skills: null`
+后，`connect()` 会先问 motion switcher，sport mode 还在跑就报错，什么都不发。细节见 hiRobot 的
+`docs/setup/unitree.md`（"Go2"）。
 
 ## 增益
 

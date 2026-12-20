@@ -63,7 +63,8 @@ class Profile:
 
     ``info(variant, options)``, if given, describes the controller ``build`` would
     make without loading anything: a dict with ``joint_names``,
-    ``velocity_limits`` and ``files`` (the checkpoint paths ``build`` opens).
+    ``velocity_limits``, ``locomotion`` (measured start hints, see
+    :func:`profile_info`) and ``files`` (the checkpoint paths ``build`` opens).
     :func:`profile_info` uses it.
     """
 
@@ -141,6 +142,11 @@ def profile_info(profile: str, options: Mapping[str, Any] | None = None) -> dict
     * ``joint_names``: the joints the controller drives, hiRobot names
     * ``velocity_limits``: per-axis ``(min, max)`` of a ``[vx, vy, wz]`` command,
       as ``WbcRobot.base_velocity_limits``
+    * ``locomotion``: how the variant starts walking from standstill, measured in
+      hiRobot's MuJoCo: a dict with ``start_speed`` (``{"vx", "vy", "wz"}``, the
+      lowest ``|command|`` that gets it moving on that axis in both directions; an
+      axis not listed was not measured or does not move) and ``turn_in_place``
+      (``bool``; absent: not measured). Either key may be absent.
     * ``missing_files``: the checkpoint files ``load()`` would open that are not
       on disk (``[]``: all there)
 
@@ -154,14 +160,41 @@ def profile_info(profile: str, options: Mapping[str, Any] | None = None) -> dict
     if variant not in p.variants:
         raise ValueError(f"profile {profile!r} has no variant {variant!r}; available: {sorted(p.variants)}")
     out: dict[str, Any] = {"description": p.description, "variant": variant,
-                           "joint_names": None, "velocity_limits": None, "missing_files": None}
+                           "joint_names": None, "velocity_limits": None, "locomotion": None,
+                           "missing_files": None}
     if p.info is not None:
         info = p.info(p.variants[variant], {**p.default_options, **options})
         names, limits = info.get("joint_names"), info.get("velocity_limits")
         out["joint_names"] = None if names is None else list(names)
         out["velocity_limits"] = None if limits is None else tuple(tuple(a) for a in limits)
+        out["locomotion"] = _locomotion(profile, info.get("locomotion"))
         if info.get("files") is not None:
             out["missing_files"] = [str(f) for f in info["files"] if not Path(f).is_file()]
+    return out
+
+
+_AXES = ("vx", "vy", "wz")
+
+
+def _locomotion(profile: str, hints: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Check and copy a profile's ``locomotion`` hints (see :func:`profile_info`)."""
+    if hints is None:
+        return None
+    unknown = set(hints) - {"start_speed", "turn_in_place"}
+    if unknown:
+        raise ValueError(f"profile {profile!r}: unknown locomotion keys {sorted(unknown)}")
+    out: dict[str, Any] = {}
+    if "start_speed" in hints:
+        speed = dict(hints["start_speed"])
+        if set(speed) - set(_AXES):
+            raise ValueError(f"profile {profile!r}: start_speed axes must be in {_AXES}")
+        if any(float(v) < 0 for v in speed.values()):
+            raise ValueError(f"profile {profile!r}: start_speed must be >= 0")
+        out["start_speed"] = {a: float(speed[a]) for a in _AXES if a in speed}
+    if "turn_in_place" in hints:
+        if not isinstance(hints["turn_in_place"], bool):
+            raise ValueError(f"profile {profile!r}: turn_in_place must be a bool")
+        out["turn_in_place"] = hints["turn_in_place"]
     return out
 
 

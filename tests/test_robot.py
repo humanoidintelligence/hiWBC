@@ -184,6 +184,35 @@ def test_direct_joints_alone_keep_the_reference_and_its_timeout():
     np.testing.assert_allclose(inner.get_observation().joint_pos[5], 0.6)
 
 
+def test_gripper_passes_through_to_the_inner_robot():
+    cfg = _cfg()
+    cfg["assembly"]["parts"]["body"].update(frames=[{"name": "hand"}], grippers=["hand"])
+    inner = make_robot(cfg)
+    sent = []
+    send = inner.send_action
+    inner.send_action = lambda a: (sent.append(a), send(a))[1]
+    ctrl = Recorder()
+    robot = WbcRobot(inner, controller=ctrl, start_seconds=0.0)
+    robot.connect()
+    robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, base_velocity=[0, 0, 0]))
+    assert sent[-1].gripper == {}   # nothing sent before the caller asks
+    robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, base_velocity=[0.3, 0, 0],
+                           gripper={"hand": 0.2}))
+    assert sent[-1].gripper == {"hand": 0.2}
+    np.testing.assert_allclose(ctrl.refs[-1].value, [0.3, 0, 0])
+    n = len(ctrl.refs)
+    # gripper alone keeps the walking command and is held on every later tick
+    robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, gripper={"hand": 0.9}))
+    assert len(ctrl.refs) > n and sent[-1].gripper == {"hand": 0.9}
+    np.testing.assert_allclose(ctrl.refs[-1].value, [0.3, 0, 0])
+    robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, base_velocity=[0, 0, 0]))
+    assert sent[-1].gripper == {"hand": 0.9}
+    with pytest.raises(ValueError, match="not end effectors"):
+        robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, gripper={"foot": 0.0}))
+    with pytest.raises(ValueError, match="finite"):
+        robot.send_action(_act(mode=ControlMode.BASE_VELOCITY, gripper={"hand": float("nan")}))
+
+
 def test_base_velocity_limits_come_from_the_controller():
     robot, _ = _robot()
     assert robot.base_velocity_limits is None
@@ -196,13 +225,51 @@ def test_base_velocity_limits_come_from_the_controller():
         Recorder(velocity_limits=((1.0, 0.1), (-0.3, 0.3), (-1.0, 1.0)))
 
 
+
+def test_direct_hand_joints_release_the_held_gripper():
+    """The latest command wins between Action.gripper and a direct command of the hand.
+
+    hiRobot lets ``gripper`` override a hand's joint targets, and WbcRobot sends the
+    last gripper value on every tick: a direct command that covers the whole hand
+    drops it, a later gripper command takes the hand back.
+    """
+    emb = Embodiment(name="toy", control_hz=50, joints=[{"name": n} for n in NAMES],
+                     end_effectors=[{"name": "hand", "has_gripper": True, "joints": ["j4", "j5"]},
+                                    {"name": "other", "has_gripper": True}])   # no joints
+    inner = ToyRobot(emb)
+    sent = []
+    send = inner.send_action
+    inner.send_action = lambda a: (sent.append(a), send(a))[1]
+    robot = WbcRobot(inner, controller=Recorder(), start_seconds=0.0)
+    robot.connect()
+    vel = {"mode": ControlMode.BASE_VELOCITY, "base_velocity": [0, 0, 0]}
+    robot.send_action(_act(**vel, gripper={"hand": 0.0, "other": 0.5}))
+    assert sent[-1].gripper == {"hand": 0.0, "other": 0.5}
+    # part of the hand: the gripper value stays
+    robot.send_action(_act(**vel, joint_names=["j5"], joint_target=[0.3]))
+    assert sent[-1].gripper == {"hand": 0.0, "other": 0.5}
+    # gripper and the whole hand in one action: gripper wins, as in hiRobot
+    robot.send_action(_act(**vel, joint_names=["j4", "j5"], joint_target=[0.2, 0.3],
+                           gripper={"hand": 0.1}))
+    assert sent[-1].gripper == {"hand": 0.1, "other": 0.5}
+    # the whole hand directly: released, the direct targets reach the joints
+    # (a gripper without joints is never released by a direct command)
+    robot.send_action(_act(**vel, joint_names=["j4", "j5"], joint_target=[0.2, 0.3]))
+    assert sent[-1].gripper == {"other": 0.5}
+    np.testing.assert_allclose(sent[-1].joint_target[4:], [0.2, 0.3])
+    robot.send_action(_act(**vel))
+    assert sent[-1].gripper == {"other": 0.5}
+    # a later gripper command takes the hand back
+    robot.send_action(_act(**vel, gripper={"hand": 1.0}))
+    assert sent[-1].gripper == {"other": 0.5, "hand": 1.0}
+
 def test_robot_configs_are_shipped_and_load():
     from hirobot.loading.config import load_config
 
     import hiwbc
 
     configs = hiwbc.robot_configs()
-    assert {"g1_sonic", "g1_unitree_loco"} <= set(configs)
+    assert {"g1_sonic", "g1_sonic_dex3", "g1_unitree_loco"} <= set(configs)
     for name, path in configs.items():
         layers = load_config(str(path))["layers"]
         assert [entry["type"] for entry in layers] == ["wbc"], name
@@ -210,7 +277,7 @@ def test_robot_configs_are_shipped_and_load():
     # one loco config per non-G1 robot hiUI drives with BASE_VELOCITY
     assert {"mondo_beni_loco", "engineai_pm01_loco", "engineai_t800_loco",
             "roboparty_rpo_loco", "roboparty_rp1_loco", "unitree_h2_agile_loco",
-            "pollen_microduck_loco"} <= set(configs)
+            "pollen_microduck_loco", "unitree_go2_loco"} <= set(configs)
 
 
 def test_robot_configs_are_found_by_name_through_the_entry_point():

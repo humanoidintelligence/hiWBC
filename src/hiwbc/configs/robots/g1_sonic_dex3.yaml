@@ -1,0 +1,33 @@
+# SONIC on the free-standing MuJoCo G1 with two Dex3-1 hands (43 joints; hiRobot's
+# `sim` extra, hiWBC's `onnx` extra, the SONIC checkpoints under ~/.cache/hiwbc/sonic).
+# SONIC drives the 29 body joints; the 14 finger joints are direct joints: send
+# `joint_names` + `joint_target` beside CARTESIAN / BASE_VELOCITY to move them.
+defaults: [robots/unitree_g1_dex3_mujoco]
+
+assembly:
+  parts:
+    body:
+      overrides:
+        model:    # start in SONIC's standing pose (G1 SDK order), fingers at 0
+          home: [-0.312, 0, 0, 0.669, -0.363, 0, -0.312, 0, 0, 0.669, -0.363, 0,
+                 0, 0, 0, 0.2, 0.2, 0, 0.6, 0, 0, 0, 0.2, -0.2, 0, 0.6, 0, 0, 0,
+                 0, 0, 0, 0, 0, 0, 0,
+                 0, 0, 0, 0, 0, 0, 0]
+
+sim:
+  fixed_base: []
+  base_height: {body: 0.793}   # the MJCF's own pelvis height, feet on the floor
+  realtime: false
+  ramp_seconds: 0.0
+
+layers:
+  - type: wbc
+    profile: sonic/unitree_g1
+    start_seconds: 0.0     # SONIC balances from the first tick
+    # SONIC sends its own gains, so the fingers need theirs: kp 1.5 / kd 0.2, the
+    # Dex3 gains of unitree_g1_dex3 (Unitree's xr_teleoperate values).
+    direct_kp: 1.5
+    direct_kd: 0.2
+    # pos_tol: SONIC's standing drift, it cannot settle inside the default 0.10 m.
+    # min_vy: SONIC barely steps sideways below ~0.35 m/s, so slow sideways steps stall.
+    goto: {pos_tol: 0.15, min_vy: 0.5}

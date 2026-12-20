@@ -51,6 +51,9 @@ H2_JOINT_NAMES = (
 #: Trained command ranges (vx, vy, wz).
 VELOCITY_LIMITS = ((-0.5, 0.5), (-0.5, 0.5), (-1.0, 1.0))
 CONTROL_HZ = 50.0
+#: ``profile_info()["locomotion"]``: from standstill (stand 1 s, one axis 6 s on
+#: unitree_h2_mujoco), the larger of the two directions; wz turns from 0.2 (2026-12-18).
+LOCOMOTION = {"start_speed": {"vx": 0.35, "vy": 0.25, "wz": 0.2}, "turn_in_place": True}
 
 VARIANTS = {"default": {"yaml": "agile_velocity.yaml"}}
 
@@ -80,5 +83,5 @@ register_profile(
     default_options={"checkpoint_dir": AGILE_MODELS, "providers": None},
     description="NVIDIA's WBC-AGILE H2 velocity policy (LEAPP bundle, nvidia/agile_wbc_unitree_h2)",
     info=lambda v, o: {**files_info(o["checkpoint_dir"], *FILES),
-                       "velocity_limits": VELOCITY_LIMITS},
+                       "velocity_limits": VELOCITY_LIMITS, "locomotion": LOCOMOTION},
 )

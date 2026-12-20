@@ -310,6 +310,7 @@ class WbcRobot(Layer):
         self._direct_target = np.zeros(len(self._direct))
         self._direct_cmd_kp: np.ndarray | None = None
         self._direct_cmd_kd: np.ndarray | None = None
+        self._gripper: dict[str, float] = {}   # Action.gripper, passed through each tick
         self._last_clip: ClipPlayer | None = None
         self._ticks = 0
         self._outer_ticks = 0
@@ -466,13 +467,15 @@ class WbcRobot(Layer):
                 "whole-body controller owns the joints (joint_names + joint_target beside one of "
                 f"those modes commands the free ones: {list(self._direct)})")
         with self._lock:
+            if action.gripper:
+                self._set_gripper(action.gripper)
             if action.joint_names is not None:
                 self._set_direct(action)
-                if self._direct_only(action):
-                    # Only the free joints change; the reference (and its timeout) stays.
-                    if self.simulated:
-                        self._advance_outer()
-                    return
+            if (action.joint_names is not None or action.gripper) and self._direct_only(action):
+                # Only the free joints / gripper change; the reference (and its timeout) stays.
+                if self.simulated:
+                    self._advance_outer()
+                return
             if mode == ControlMode.BASE_VELOCITY:
                 if action.base_velocity is None:
                     raise ValueError("BASE_VELOCITY needs base_velocity [vx, vy, wz]")
@@ -502,12 +505,35 @@ class WbcRobot(Layer):
                 or (mode == ControlMode.MOTION_LATENT and action.latent is None)
                 or (mode == ControlMode.CARTESIAN and not action.ee_targets))
 
+    def _set_gripper(self, gripper) -> None:
+        """Keep ``Action.gripper``; every tick passes it to the inner robot."""
+        known = {e.name for e in getattr(self.embodiment, "end_effectors", ()) or ()}
+        unknown = sorted(set(gripper) - known)
+        if unknown:
+            raise ValueError(f"gripper names {unknown} are not end effectors of "
+                             f"{self.embodiment.name} ({sorted(known)})")
+        for name, val in gripper.items():
+            v = float(np.asarray(val, float).reshape(-1)[0])
+            if not np.isfinite(v):
+                raise ValueError(f"gripper {name!r} must be finite")
+            self._gripper[name] = v
+
     def _set_direct(self, action: Action) -> None:
         names = list(action.joint_names)
         if action.joint_target is None or np.asarray(action.joint_target).shape != (len(names),):
             raise ValueError("joint_names needs a joint_target of the same length")
         idx = [self._direct.index(n) for n in names]
         self._direct_target[idx] = np.asarray(action.joint_target, float)
+        # A hand whose every joint is commanded directly is no longer held by its last
+        # Action.gripper value (hiRobot lets gripper override the hand's joint targets);
+        # a later gripper command takes it back. The latest command wins; in one action
+        # that names both, gripper wins, as in hiRobot.
+        given, same = set(names), set(action.gripper or {})
+        for ee in getattr(self.embodiment, "end_effectors", ()) or ():
+            joints = getattr(ee, "joints", None) or ()
+            if ee.name in self._gripper and ee.name not in same and joints \
+                    and given.issuperset(joints):
+                del self._gripper[ee.name]
         for gain, name in ((action.kp, "_direct_cmd_kp"), (action.kd, "_direct_cmd_kd")):
             if gain is None:
                 continue
@@ -659,6 +685,7 @@ class WbcRobot(Layer):
             obs = self.inner.get_observation()
             self._track_base(obs)
             self._direct_target = np.asarray(obs.joint_pos, float)[self._direct_idx].copy()
+            self._gripper = {}   # no gripper command until the caller sends one
             if self.start_seconds > 0:
                 self._begin_ramp(self.controller.default_pos.copy(), then=None)
             else:
@@ -891,7 +918,8 @@ class WbcRobot(Layer):
         self.inner.send_action(Action(
             mode=ControlMode.PD, joint_target=q,
             kp=gains(kp, self._direct_cmd_kp, self._direct_kp),
-            kd=gains(kd, self._direct_cmd_kd, self._direct_kd), **fields))
+            kd=gains(kd, self._direct_cmd_kd, self._direct_kd),
+            gripper=dict(self._gripper), **fields))
 
     def _tick_or_fail(self) -> None:
         try:

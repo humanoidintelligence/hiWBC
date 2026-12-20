@@ -47,6 +47,8 @@ class Variant:
     kp: tuple[float, ...]
     kd: tuple[float, ...]
     params: dict
+    #: ``profile_info()["locomotion"]``: measured start hints (None: not measured).
+    locomotion: dict | None = None
 
 
 GAIT = Variant(
@@ -61,6 +63,9 @@ GAIT = Variant(
                 "velocity_limits": ((-0.8, 1.0), (-0.5, 0.5), (-1.0, 1.0)),
                 "obs_scales": ObsScales(dof_pos=1.0, dof_vel=0.05, ang_vel=0.25, command=(2.0, 2.0, 0.25)),
                 "action_scale": 0.25, "action_clip": None, "action_beta": 0.8},
+    # From standstill (stand 1 s, one axis 6 s on the free MuJoCo G1), the larger of the
+    # two directions: vx +0.1 / -0.15, vy -0.1 but +0.5, wz 0.2 (lowest tried) (2026-12-18).
+    locomotion={"start_speed": {"vx": 0.15, "vy": 0.5, "wz": 0.2}, "turn_in_place": True},
 )
 
 WO_GAIT = Variant(
@@ -78,7 +83,7 @@ WO_GAIT = Variant(
 
 def info(v: Variant, options: dict) -> dict:
     return {"joint_names": v.joint_names, "velocity_limits": v.params.get("velocity_limits"),
-            "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
+            "locomotion": v.locomotion, "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
 
 
 def build(v: Variant, options: dict) -> UnitreeLocoController:

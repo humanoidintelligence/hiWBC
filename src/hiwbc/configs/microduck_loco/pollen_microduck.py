@@ -44,16 +44,22 @@ DEFAULT_POS = (
 class Variant:
     checkpoint: str
     velocity_limits: tuple | None = None
+    #: ``profile_info()["locomotion"]``: measured start hints (None: not measured).
+    locomotion: dict | None = None
 
 
-VELSTAND = Variant("velstand.onnx")
+# From standstill (stand 1 s, one axis 6 s on pollen_microduck_mujoco): vx steps off at
+# 0.3 forward and 0.35 backward, wz turns in place from 1.0 (-) / 1.2 (+) at about 0.45 of
+# the command, vy never reaches 0.3 of the command (at most ~0.1 m/s at 0.8) (2026-12-18).
+VELSTAND = Variant("velstand.onnx",
+                   locomotion={"start_speed": {"vx": 0.35, "wz": 1.2}, "turn_in_place": True})
 WALKING = Variant("alpha_walking.onnx")
 STAND = Variant("alpha_stand.onnx")
 
 
 def info(v: Variant, options: dict) -> dict:
     return {"joint_names": JOINT_NAMES, "velocity_limits": v.velocity_limits,
-            "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
+            "locomotion": v.locomotion, "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
 
 
 def build(v: Variant, options: dict) -> MicroduckLocoController:

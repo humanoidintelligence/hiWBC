@@ -266,6 +266,10 @@ _VARIANT_SUBDIR = {"default": "", "low_latency": "low_latency", "sonic_v1_1": "s
 G1_STAND_ROOT_Z = 0.793
 #: ``[vx, vy, wz]`` per-axis (min, max) for ``BASE_VELOCITY`` through the planner (m/s, rad/s).
 SONIC_VELOCITY_LIMITS = ((-0.8, 1.0), (-0.5, 0.5), (-1.0, 1.0))
+#: ``profile_info()["locomotion"]`` for ``default`` with the planner: from standstill (stand
+#: 1 s, one axis 6 s on the free MuJoCo G1), the larger of the two directions; wz turns
+#: from 0.2, the lowest tried (2026-12-18).
+SONIC_LOCOMOTION = {"start_speed": {"vx": 0.2, "vy": 0.2, "wz": 0.2}, "turn_in_place": True}
 
 #: The locomotion planner, shared by every variant (``planner_sonic.onnx``, V2).
 SONIC_PLANNER = "planner_sonic.onnx"
@@ -287,6 +291,7 @@ def _info(obs: SonicObsConfig, options: dict) -> dict:
     planner = options["planner"] and options["encoder"]
     return {"joint_names": SONIC_G1.joint_names,
             "velocity_limits": SONIC_VELOCITY_LIMITS if planner else None,
+            "locomotion": SONIC_LOCOMOTION if planner and obs is SONIC_DEFAULT else None,
             "files": list(_files(obs, options).values())}
 
 

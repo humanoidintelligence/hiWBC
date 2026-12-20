@@ -55,7 +55,10 @@ T800 = Robot(
 DIRECT_JOINTS = {"J23_HEAD_PITCH": {"kp": 100.0, "kd": 1.0},
                  "J24_HEAD_YAW": {"kp": 100.0, "kd": 1.0}}
 
-AMP_WALK = Variant("t800_amp_walk.onnx")
+# locomotion: from standstill (stand 1 s, then one axis 6 s on engineai_t800_mujoco) vx
+# steps off from 0.25; wz alone up to 0.8 only twitches (2026-12-18).
+AMP_WALK = Variant("t800_amp_walk.onnx",
+                   locomotion={"start_speed": {"vx": 0.25}, "turn_in_place": False})
 #: Not run through hiRobot yet, so no velocity limits advertised.
 AMP_WALK_PLANE = Variant("t800_amp_walk_plane.onnx", velocity_limits=None)
 

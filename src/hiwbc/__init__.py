@@ -30,7 +30,7 @@ from .types import (
     ReferenceSource,
 )
 
-__version__ = "0.0.9"   # the only place the version is written (pyproject reads it)
+__version__ = "0.0.10"   # the only place the version is written (pyproject reads it)
 
 __all__ = [
     "BehaviorSpec",

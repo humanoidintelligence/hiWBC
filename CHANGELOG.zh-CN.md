@@ -4,6 +4,32 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.10] - 2026-12-20
+
+Unitree Go2 的行走策略、带两只 Dex3-1 手的 G1 配置，以及 `WbcRobot` 转发 `Action.gripper`。需要 hiRobot 0.0.18 或更高版本。
+
+### 新增
+
+- profile `unitree_loco/unitree_go2` 和自带配置 `unitree_go2_loco`：MuJoCo 里的 Unitree Go2 跑 robogauge 的 MoE-CTS
+  行走策略，变体 `default` 和 `fast`。`velocity_limits`：`default` vx ±2.0、vy ±1.0、wz ±2.0；`fast` vx -2.0..3.0、
+  vy ±0.5、wz ±2.0。`BASE_POSE` 和 `hold()` 可用。`python -m hiwbc.setup unitree_go2_loco` 下载权重。需要
+  hiRobot 0.0.18 或更高版本（`unitree_go2_mujoco`）。只用于仿真。
+- `unitree_loco` 选项 `history_fill`：`"zeros"`（默认，行为不变）或 `"first"`，reset 后用第一帧填满历史，和 IsaacLab
+  的部署代码一样。
+- `profile_info()` 返回 `locomotion`：行走 variant 从静止怎么起步，在 hiRobot 的 MuJoCo 里实测。`start_speed` 给出能起步的
+  最小 `|vx|`、`|vy|`、`|wz|`，`turn_in_place` 表示能不能不走就原地转。已填的有 `engineai_loco`（PM01、T800 `default`）、
+  `roboparty_loco`（RPO、RP1 `default`）、`agile_loco/unitree_h2`、`microduck_loco/pollen_microduck`、`sonic/unitree_g1`、
+  `unitree_loco/unitree_g1` 和 `beni_loco/mondo_beni`（都是 `default` variant）；表格在行走指南里。
+- Microduck 指南：从静止起步，|wz| 低于 1.0 rad/s 的转向不会起步（指南原来说给转向就能起步）。
+- 自带配置 `g1_sonic_dex3`：MuJoCo 里带两只 Dex3-1 手的 G1 跑 SONIC。SONIC 管 29 个身体关节，14 个手指关节是 direct joint，
+  在 `CARTESIAN` 或 `BASE_VELOCITY` 的同一个 action 里用 `joint_names` + `joint_target` 动。
+- `WbcRobot` 把 `Action.gripper` 转给内层机器人，之后每拍重发，直到改变。只带 `gripper` 的 action 不改当前指令。在 hiRobot 的
+  Dex3 手上（hiRobot 0.0.18 起），一条 direct 命令覆盖了一只手的全部关节，就丢掉这只手保持着的 gripper 值，手听最后一条命令。
+
+### 变更
+
+- README 照片墙：`roboparty_loco` 的位置换成 `unitree_go2_loco` 的动图（Go2 在 MuJoCo 里走路）。
+
 ## [0.0.9] - 2026-12-18
 
 hiWBC 上了 PyPI（`pip install hiwbc`）。新控制器 `anchor`（G1，五点跟踪）和 `agile_loco`（NVIDIA WBC-AGILE 在 Unitree H2
@@ -273,6 +299,7 @@ hiWBC 上了 PyPI（`pip install hiwbc`）。新控制器 `anchor`（G1，五点
 - 这个版本只在仿真里跑过。沿用 RoboJuDo 的控制器在 MuJoCo 里和 RoboJuDo 逐 tick 一致（这些 policy
   以前经 RoboJuDo 在真机上跑过）；`sonic` 和 NVIDIA 的 C++ 部署一致，`supermimic` 和 supermimic_deploy 一致。
 
+[0.0.10]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7

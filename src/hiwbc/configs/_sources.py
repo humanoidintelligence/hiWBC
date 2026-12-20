@@ -138,6 +138,17 @@ BENI = {rel: Source(_BENI + rel, sha, 5117454, "MIT") for rel, sha in (
     ("policy_best.onnx", "c33dcaad00eb0ebeac74ba07343c0989ed0b543b8deb42db6f2e76e09c119f9c"),
 )}
 
+# ----- Go2 (robogauge/code, MIT), unitree_cpp_deploy/logs/rsl_rl/<run>/exported/ -------------
+_GO2 = ("https://raw.githubusercontent.com/robogauge/code/"
+        "f116b00a934262348f41cbfd0d07cc4cb6fbf8d8/unitree_cpp_deploy/logs/rsl_rl/")
+GO2 = {f"{run}/policy.onnx": Source(f"{_GO2}{run}/exported/policy.onnx", sha, size, "MIT")
+       for run, sha, size in (
+    ("go2_moe_cts_expert_goal_137000_0.6745",
+     "bc08253fd68f661bf6be5ce5ca70cec555c3fde2c397d23fbe9814a998e056f5", 5191324),
+    ("go2_moe_cts_fast_flat_v4_fz_54k",
+     "f17226e05b7399cfc8d38a662db07a366477df6bfcfcc099df1f7505146a1bd1", 4136621),
+)}
+
 # ----- EngineAI (engineai-robotics/engineai_rl_lab, BSD-3-Clause), renamed on download -------
 _ENGINEAI = ("https://raw.githubusercontent.com/engineai-robotics/engineai_rl_lab/"
              "c53f7ec614e34f1ea514cefb935894082f3d4c2a/logs/rsl_rl/")
@@ -223,6 +234,7 @@ SOURCES: dict[str, dict[str, Source]] = {
     "sonic/unitree_g1": SONIC,
     "microduck_loco/pollen_microduck": MICRODUCK,
     "beni_loco/mondo_beni": BENI,
+    "unitree_loco/unitree_go2": GO2,
     "engineai_loco/engineai_pm01": ENGINEAI,
     "engineai_loco/engineai_t800": ENGINEAI,
     "roboparty_loco/rpo": ROBOPARTY,

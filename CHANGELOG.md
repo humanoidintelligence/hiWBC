@@ -5,6 +5,43 @@ User-facing changes in each hiWBC release, newest first. The format follows
 release may change the API incompatibly; such changes are listed under
 "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.10] - 2026-12-20
+
+A walking policy for the Unitree Go2, a G1 config with two Dex3-1 hands, and
+`Action.gripper` passed through `WbcRobot`. Needs hiRobot 0.0.18 or later.
+
+### Added
+
+- Profile `unitree_loco/unitree_go2` and shipped config `unitree_go2_loco`: robogauge's
+  MoE-CTS walking policies on the Unitree Go2 in MuJoCo, variants `default` and `fast`.
+  `velocity_limits`: `default` vx ±2.0, vy ±1.0, wz ±2.0; `fast` vx -2.0..3.0, vy ±0.5,
+  wz ±2.0. `BASE_POSE` and `hold()` work. `python -m hiwbc.setup unitree_go2_loco` fetches
+  the weights. It needs hiRobot 0.0.18 or later (`unitree_go2_mujoco`).
+  Simulation only.
+- `unitree_loco` option `history_fill`: `"zeros"` (default, unchanged) or `"first"`, which
+  fills the history with the first frame after a reset, as IsaacLab deploy code does.
+- `profile_info()` returns `locomotion`: how a walking variant starts from standstill,
+  measured in hiRobot's MuJoCo. `start_speed` gives the lowest `|vx|`, `|vy|`, `|wz|` that
+  gets it moving, and `turn_in_place` whether it turns without walking. Filled in for
+  `engineai_loco` (PM01, T800 `default`), `roboparty_loco` (RPO, RP1 `default`),
+  `agile_loco/unitree_h2`, `microduck_loco/pollen_microduck`, `sonic/unitree_g1`,
+  `unitree_loco/unitree_g1` and `beni_loco/mondo_beni` (their `default` variants); the
+  table is in the locomotion guide.
+- Microduck guide: from standstill it does not start on a turn below |wz| 1.0 rad/s
+  (the guide said any turn started it).
+- Shipped config `g1_sonic_dex3`: SONIC on the MuJoCo G1 with two Dex3-1 hands. SONIC
+  drives the 29 body joints; the 14 finger joints are direct joints, moved with
+  `joint_names` + `joint_target` in the same action as `CARTESIAN` or `BASE_VELOCITY`.
+- `WbcRobot` passes `Action.gripper` to the inner robot on every tick until it changes.
+  An action with only `gripper` keeps the current command. On hiRobot's Dex3 hands
+  (hiRobot 0.0.18 or later) a direct command that covers all of a hand's joints drops that
+  hand's held gripper value, so the hand follows whichever command came last.
+
+### Changed
+
+- README gallery: a `unitree_go2_loco` GIF (Go2 walking in MuJoCo) took the place of
+  `roboparty_loco`.
+
 ## [0.0.9] - 2026-12-18
 
 hiWBC is on PyPI (`pip install hiwbc`). New controllers `anchor` (G1, five-point
@@ -383,6 +420,7 @@ First public release. Needs hiRobot 0.0.3 or later.
   robot earlier through RoboJuDo); `sonic` matches NVIDIA's C++ deployment and
   `supermimic` matches supermimic_deploy.
 
+[0.0.10]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/humanoidintelligence/hiWBC/compare/v0.0.6...v0.0.7

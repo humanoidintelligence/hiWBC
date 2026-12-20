@@ -106,6 +106,33 @@ def test_profile_info_ignores_layer_keys_and_rejects_unknown_names():
         hiwbc.profile_info("unitree_loco/unitree_g1", {"variant": "nope"})
 
 
+def test_profile_info_locomotion_hints():
+    rpo = hiwbc.profile_info("roboparty_loco/rpo")["locomotion"]
+    assert rpo == {"start_speed": {"vx": 0.25, "vy": 0.2, "wz": 0.3}, "turn_in_place": True}
+    pm01 = hiwbc.profile_info("engineai_loco/engineai_pm01")["locomotion"]
+    assert pm01 == {"start_speed": {"vx": 0.3}, "turn_in_place": False}
+    # unmeasured variants and profiles without the hook say nothing
+    assert hiwbc.profile_info("roboparty_loco/rpo", {"variant": "amp"})["locomotion"] is None
+    assert hiwbc.profile_info("echo/default")["locomotion"] is None
+    sonic = hiwbc.profile_info("sonic/unitree_g1")["locomotion"]
+    assert sonic["turn_in_place"] is True
+    assert hiwbc.profile_info("sonic/unitree_g1", {"planner": False})["locomotion"] is None
+    assert hiwbc.profile_info("sonic/unitree_g1", {"variant": "low_latency"})["locomotion"] is None
+
+    def reg(name, hints):
+        hiwbc.register_profile(name, build=lambda v, o: None, variants={"default": 1},
+                               info=lambda v, o: {"locomotion": hints})
+        return hiwbc.profile_info(name)["locomotion"]
+
+    assert reg("echo/test_loco_ok", {"start_speed": {"wz": 1, "vx": 0.3}}) == {
+        "start_speed": {"vx": 0.3, "wz": 1.0}}
+    assert reg("echo/test_loco_empty", {}) == {}
+    for i, bad in enumerate([{"start_speed": {"yaw": 1.0}}, {"start_speed": {"vx": -0.1}},
+                             {"turn_in_place": 1}, {"tracking": {"wz": 0.5}}]):
+        with pytest.raises(ValueError):
+            reg(f"echo/test_loco_bad{i}", bad)
+
+
 def test_register_profile_validates_name_and_sets_profile_on_controller():
     with pytest.raises(ValueError, match="<controller>/<robot>"):
         hiwbc.register_profile("bad", build=lambda v, o: None, variants={"default": 1})

@@ -33,11 +33,13 @@ class Variant:
     #: vx 0.5). No lateral or backward walking. Turning needs forward speed: wz alone
     #: (vx 0) only twitches, ~0.03 rad/s.
     velocity_limits: tuple | None = ((0.0, 0.8), (0.0, 0.0), (-0.5, 0.5))
+    #: ``profile_info()["locomotion"]``: measured start hints (None: not measured).
+    locomotion: dict | None = None
 
 
 def info(robot: Robot, v: Variant, options: dict) -> dict:
     return {"joint_names": robot.joint_names, "velocity_limits": v.velocity_limits,
-            "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
+            "locomotion": v.locomotion, "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
 
 
 def build(robot: Robot, v: Variant, options: dict) -> EngineAILocoController:

@@ -18,10 +18,10 @@ from hirobot import Action, ControlMode, make_robot
 from hiwbc import profile_info, robot_configs
 
 #: config -> base height under which it counts as fallen (standing height ~0.11 m for
-#: Beni, 0.115 m for Microduck, 0.75-0.82 m for the humanoids).
+#: Beni, 0.115 m for Microduck, 0.35 m for Go2, 0.75-0.82 m for the humanoids).
 LOCO = {"mondo_beni_loco": 0.07, "engineai_pm01_loco": 0.5, "engineai_t800_loco": 0.65,
         "roboparty_rpo_loco": 0.5, "roboparty_rp1_loco": 0.5, "unitree_h2_agile_loco": 0.8,
-        "pollen_microduck_loco": 0.08}
+        "pollen_microduck_loco": 0.08, "unitree_go2_loco": 0.2}
 
 
 def _open(name):

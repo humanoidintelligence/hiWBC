@@ -62,7 +62,11 @@ _RPO = {"joint_names": JOINT_NAMES, "usd2urdf": USD2URDF, "urdf_default": URDF_D
 # its vx starts at 0; at vx 1.0 it tilted 19 deg, so its vx stops at 0.5.
 DEFAULT = Variant("rpo/policy.onnx", **_RPO, frame_stack=10, stack_order="frame_major",
                   command_clip=((-0.4, 0.6), (-0.4, 0.4), (-0.8, 0.8)),
-                  velocity_limits=((-0.3, 0.6), (-0.3, 0.3), (-0.8, 0.8)))
+                  velocity_limits=((-0.3, 0.6), (-0.3, 0.3), (-0.8, 0.8)),
+                  # From standstill (stand 1 s, one axis 6 s), the larger of the two
+                  # directions (2026-12-18).
+                  locomotion={"start_speed": {"vx": 0.25, "vy": 0.2, "wz": 0.3},
+                              "turn_in_place": True})
 AMP = Variant("rpo/policy_amp.onnx", **_RPO, frame_stack=3, stack_order="term_major",
               command_clip=((-0.5, 2.0), (-0.6, 0.6), (-1.57, 1.57)),
               velocity_limits=((0.0, 0.5), (0.0, 0.0), (-1.0, 1.0)))

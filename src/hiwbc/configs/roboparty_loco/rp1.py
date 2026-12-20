@@ -64,7 +64,10 @@ _RP1 = {"joint_names": JOINT_NAMES, "usd2urdf": USD2URDF, "urdf_default": URDF_D
         # (1.1 s at 0.35, 0.5 s at 0.5) and does not step below 0.3; the policy's own
         # threshold (2026-12-12).
         "velocity_limits": ((-0.3, 0.5), (-0.3, 0.3), (-0.8, 0.8))}
-DEFAULT = Variant("rp1/policy.onnx", **_RP1)
+# From standstill (stand 1 s, one axis 6 s), the larger of the two directions (2026-12-18).
+DEFAULT = Variant("rp1/policy.onnx", **_RP1,
+                  locomotion={"start_speed": {"vx": 0.3, "vy": 0.25, "wz": 0.4},
+                              "turn_in_place": True})
 ROUGH = Variant("rp1/policy_rough.onnx", **_RP1)
 
 register_profile(

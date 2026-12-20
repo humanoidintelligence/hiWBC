@@ -51,7 +51,10 @@ DIRECT_JOINTS = {"J23_HEAD_YAW": {"kp": 50.0, "kd": 0.3}}
 #: From standstill PM01 does not step off below vx 0.3 (0.25: stands for 8 s; 0.3 steps off
 #: after 1.2 s at 0.13 m/s; 0.4 after 0.9 s at 0.24 m/s; hiRobot's engineai_pm01_mujoco).
 #: The lower bound has margin over 0.3. 0 still means stand.
-AMP_WALK = Variant("pm01_amp_walk.onnx", velocity_limits=((0.4, 0.8), (0.0, 0.0), (-0.5, 0.5)))
+# locomotion: from standstill (stand 1 s, then one axis 6 s on engineai_pm01_mujoco) vx
+# steps off from 0.3; wz alone up to 0.8 only twitches (2026-12-18).
+AMP_WALK = Variant("pm01_amp_walk.onnx", velocity_limits=((0.4, 0.8), (0.0, 0.0), (-0.5, 0.5)),
+                   locomotion={"start_speed": {"vx": 0.3}, "turn_in_place": False})
 
 register_profile(
     "engineai_loco/engineai_pm01",

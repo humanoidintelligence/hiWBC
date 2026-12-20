@@ -46,6 +46,8 @@ class Variant:
     command_clip: tuple
     #: (vx, vy, wz) (min, max) in m/s and rad/s, tested in hiRobot's MuJoCo; not a clamp.
     velocity_limits: tuple | None = None
+    #: ``profile_info()["locomotion"]``: measured start hints (None: not measured).
+    locomotion: dict | None = None
 
     @property
     def default_pos(self) -> tuple:
@@ -62,7 +64,7 @@ class Variant:
 
 def info(v: Variant, options: dict) -> dict:
     return {"joint_names": v.joint_names, "velocity_limits": v.velocity_limits,
-            "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
+            "locomotion": v.locomotion, "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
 
 
 def build(v: Variant, options: dict) -> RobopartyLocoController:

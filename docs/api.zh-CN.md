@@ -257,10 +257,10 @@ ctrl = hiwbc.load("beyondmimic_tracker/unitree_g1", variant="jump_wose",
 | 函数 | 说明 |
 |---|---|
 | `load(profile, **options) -> Controller` | 构建控制器。`options` 是 `variant` 加上该 profile 的 `default_options`；其他键抛出 `TypeError`，未知 variant 抛出 `ValueError`。checkpoint 在这里加载，所以文件缺失会立刻报错。`runtime="remote"`、`endpoint`、`remote_timeout_s` 让前向在服务器上运行（[远程推理](#远程推理)） |
-| `profile_info(profile, options=None) -> dict` | `load(profile, **options)` 会建出什么，但不加载 checkpoint，也不导入模型运行时：`description`、`variant`、`joint_names`（控制器驱动的关节）、`velocity_limits`（同 `WbcRobot.base_velocity_limits`）、`missing_files`（`load` 要打开但磁盘上没有的 checkpoint 文件；`[]` 表示齐了）。`options` 可以是整个 `wbc` layer 条目：不是该 profile 选项的键会忽略。profile 没描述的字段是 `None`。除 `echo/default` 外每个自带的 profile 都给出 `missing_files`；`sonic/unitree_g1`、`unitree_loco/unitree_g1` 和非 G1 机器人的 profile 还给出 `joint_names`，其中除 `microduck_loco/pollen_microduck` 外都给出 `velocity_limits`。未知 profile 抛出 `KeyError`，未知 variant 抛出 `ValueError` |
+| `profile_info(profile, options=None) -> dict` | `load(profile, **options)` 会建出什么，但不加载 checkpoint，也不导入模型运行时：`description`、`variant`、`joint_names`（控制器驱动的关节）、`velocity_limits`（同 `WbcRobot.base_velocity_limits`）、`locomotion`（该 variant 从静止怎么起步，在 hiRobot 的 MuJoCo 里实测：`start_speed` 是 `vx` / `vy` / `wz` 的 dict，每个轴正反两个方向都能起步的最小 `\|指令\|`，没列的轴是没测或不会动；`turn_in_place` 是 `bool`；两个键都可以缺）、`missing_files`（`load` 要打开但磁盘上没有的 checkpoint 文件；`[]` 表示齐了）。`options` 可以是整个 `wbc` layer 条目：不是该 profile 选项的键会忽略。profile 没描述的字段是 `None`。除 `echo/default` 外每个自带的 profile 都给出 `missing_files`；`sonic/unitree_g1`、`unitree_loco/unitree_g1` 和非 G1 机器人的 profile 还给出 `joint_names`，其中除 `microduck_loco/pollen_microduck` 外都给出 `velocity_limits`。实测过的行走 variant 给出 `locomotion`（见行走指南）。未知 profile 抛出 `KeyError`，未知 variant 抛出 `ValueError` |
 | `get_profile(name) -> Profile` | 返回 `Profile`（`name`、`variants`、`default_variant`、`default_options`、`description`、`info`）。首次使用时导入其模块 |
 | `available_profiles() -> list[str]` | 自带的和已注册的 profile。只列模块名而不导入，所以不会加载任何模型运行时 |
-| `register_profile(name, *, build, variants, default_options=None, description="", info=None)` | 从 `configs/` 模块注册一个 profile。`build(variant_data, options) -> Controller`；`info(variant_data, options) -> dict` 给出 `joint_names`、`velocity_limits`、`files`（checkpoint 路径），供 `profile_info` 用 |
+| `register_profile(name, *, build, variants, default_options=None, description="", info=None)` | 从 `configs/` 模块注册一个 profile。`build(variant_data, options) -> Controller`；`info(variant_data, options) -> dict` 给出 `joint_names`、`velocity_limits`、`locomotion`、`files`（checkpoint 路径），供 `profile_info` 用 |
 
 有 `"default"` 时 `default_variant` 就是它，否则是列出的第一个。
 
@@ -463,6 +463,7 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 |---|---|
 | `action_modes` | 由控制器决定：`BASE_VELOCITY`（接受 `VELOCITY`）、`MOTION_LATENT`（`LATENT`）、`MOTION_CLIP`（`motion_spaces`）、`CARTESIAN`（`cartesian_targets` 和 `VELOCITY`）、`BASE_POSE`（`BASE_VELOCITY` 且机器人报告 `base_position`） |
 | `direct_joints` | `inner` 中控制器不驱动的关节；在任何模式下都可以用 `Action.joint_names` + `joint_target` 指挥它们。只带这些关节的 `BASE_VELOCITY`、`MOTION_LATENT` 或 `CARTESIAN` action（没有 `base_velocity`、`latent` 或 `ee_targets`）只更新它们，参考和它的超时不变 |
+| `Action.gripper`、`Observation.gripper` | `Action.gripper`（末端名 -> 0 闭合 .. 1 张开）在任何模式下都转给 `inner`，之后每拍重发，直到改变；不是 embodiment 末端的名字会被拒绝。只带 `gripper` 的 action 不改参考和它的超时。`get_observation()` 就是 `inner` 的，所以 `Observation.gripper` 是 `inner` 报的值。gripper 值起什么作用取决于 `inner`。hiRobot 的 Dex3 手（`unitree_g1_dex3`、`unitree_g1_dex3_mujoco`，hiRobot 0.0.18 起）上，`left_hand` / `right_hand` 取 0 是握拳，1 是张开，`Observation.gripper` 是按这个刻度算出的实测姿态。hiRobot 用 gripper 的目标代替这只手的关节目标，所以手听最后一条命令：一条 direct 命令（`joint_names` + `joint_target`）覆盖了这只手的全部关节，就丢掉它保持着的 gripper 值；之后再发 gripper，手又归 gripper 管。同一个 action 里两个都有时，gripper 优先 |
 | `base_velocity_limits` | 控制器的 `velocity_limits`：`base_velocity` 每个轴的 `(min, max)`，单位同它的取值。没有 `BASE_VELOCITY` 或没给时为 `None`。不强制 |
 | `cartesian_targets`, `motion_spaces` | 来自控制器 |
 | `connect()`, `reset()` | 在 `start_seconds` 内插值到 `default_pos`，然后运行控制器。真机的 `inner` 会得到一个以 `1 / control_dt` 运行的线程 |
@@ -483,6 +484,7 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 | 配置 | 机器人（hiRobot 配置） | Profile | 需要 |
 |---|---|---|---|
 | `g1_sonic` | G1（`unitree_g1_mujoco_standing`） | `sonic/unitree_g1` | `onnx` extra、SONIC checkpoint |
+| `g1_sonic_dex3` | 带两只 Dex3-1 手的 G1（`unitree_g1_dex3_mujoco`，43 关节） | `sonic/unitree_g1` 管 29 个身体关节；14 个手指关节是 `direct_joints`（kp 1.5、kd 0.2） | 同 `g1_sonic`，外加带手的 G1 MJCF（`hirobot assets fetch unitree_g1`） |
 | `g1_unitree_loco` | G1（`unitree_g1_mujoco_standing`） | `unitree_loco/unitree_g1` | `torch` extra、RoboJuDo 的 `unitree/policy_lstm_1.pt` |
 | `mondo_beni_loco` | Beni（`mondo_beni_mujoco`） | `beni_loco/mondo_beni` | `onnx` extra、Open-Beni 的 `policy.onnx` |
 | `engineai_pm01_loco` | PM01（`engineai_pm01_mujoco`） | `engineai_loco/engineai_pm01` | `onnx` extra、`pm01_amp_walk.onnx` |
@@ -491,6 +493,7 @@ hiWBC 通过 `hirobot.drivers` entry point 把它注册为 `wbc` layer，所以 
 | `roboparty_rp1_loco` | RP1（`roboparty_rp1_mujoco`） | `roboparty_loco/rp1` | `onnx` extra、`rp1/policy.onnx`、rp1_description 的 clone（不在 hirobot-assets 里） |
 | `unitree_h2_agile_loco` | H2（`unitree_h2_mujoco`，用 unitree_mujoco 的 `h2/scene.xml`） | `agile_loco/unitree_h2` | `onnx` extra、`nvidia/agile_wbc_unitree_h2` bundle、hiRobot 0.0.17 或更高版本 |
 | `pollen_microduck_loco` | Microduck（`pollen_microduck_mujoco`） | `microduck_loco/pollen_microduck` | `onnx` extra、microduck-policies 的 `velstand.onnx`、microduck_rl 的 MJCF（`hirobot assets fetch pollen_microduck`） |
+| `unitree_go2_loco` | Go2（`unitree_go2_mujoco`） | `unitree_loco/unitree_go2` | `onnx` extra、robogauge 的两个 `policy.onnx`（`python -m hiwbc.setup unitree_go2_loco`）、hiRobot 0.0.18 或更高版本（`unitree_go2_mujoco`）和它的 MJCF（用 `hirobot assets fetch unitree_go2` 下载） |
 
 每个文件的头部注释写了模型和 checkpoint 放在哪。用 `make_robot(path)` 打开。它们在 `hiwbc/configs/robots/`，登记在 hiRobot 的 `hirobot.configs`
 entry point 下，所以 hiRobot 也能按名字找到：

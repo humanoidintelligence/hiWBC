@@ -1,0 +1,24 @@
+# robogauge's MoE-CTS walking policy on the free-standing MuJoCo Unitree Go2
+# (hiRobot's `sim` extra, hiWBC's `onnx` extra). Simulation only from hiWBC: the
+# policy's authors ran it on a real Go2 EDU, hiWBC has not.
+#   model:  hirobot assets fetch unitree_go2 (hiRobot 0.0.18 or later)
+#   policy: python -m hiwbc.setup unitree_go2_loco (robogauge/code's two
+#           policy.onnx under ~/.cache/hiwbc/go2, or $HIWBC_GO2_MODELS)
+# The policy drives all 12 joints at 50 Hz (kp 20, kd 0.5). It takes BASE_VELOCITY;
+# BASE_POSE runs as a goto on top of it.
+# Real Go2 (not tested on hardware, no config shipped): hiRobot's driver defaults to
+# sport mode (builtin_skills: go2), which refuses joint commands. Start from
+# robots/unitree_go2, override the body with
+#   body: {driver: {type: unitree_sdk2, network_interface: eth0, builtin_skills: null}}
+# and turn sport mode off first (stand_down, damp, then the Unitree app); connect()
+# refuses while it runs. See hiRobot's docs/setup/unitree.md, "Go2".
+defaults: [robots/unitree_go2_mujoco]
+
+sim:
+  realtime: false
+  ramp_seconds: 0.0
+
+layers:
+  - type: wbc
+    profile: unitree_loco/unitree_go2
+    start_seconds: 0.0     # hiRobot's home pose is the policy's default pose

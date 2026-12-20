@@ -55,15 +55,20 @@ class Variant:
     #: both variants held and tracked every endpoint and vx +-1.5 with wz +-3 combined,
     #: 5 s each from standstill; vx 2 with wz 5 held but did not turn, so not advertised.
     velocity_limits: tuple | None = ((-1.5, 1.5), (0.0, 0.0), (-3.0, 3.0))
+    #: ``profile_info()["locomotion"]``: measured start hints (None: not measured).
+    locomotion: dict | None = None
 
 
-POLICY = Variant("policy.onnx")
+# From standstill (stand 1 s, one axis 6 s on mondo_beni_mujoco): vx and wz move at the
+# lowest values tried (0.1, 0.2) both ways (2026-12-18).
+POLICY = Variant("policy.onnx",
+                 locomotion={"start_speed": {"vx": 0.1, "wz": 0.2}, "turn_in_place": True})
 BEST = Variant("policy_best.onnx")
 
 
 def info(v: Variant, options: dict) -> dict:
     return {"joint_names": JOINT_NAMES, "velocity_limits": v.velocity_limits,
-            "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
+            "locomotion": v.locomotion, "files": [Path(options["checkpoint_dir"]).expanduser() / v.checkpoint]}
 
 
 def build(v: Variant, options: dict) -> BeniLocoController:
